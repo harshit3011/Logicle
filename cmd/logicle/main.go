@@ -16,10 +16,12 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/harshit3011/logicle/config"
+	"github.com/harshit3011/logicle/internal/clock"
 	"github.com/harshit3011/logicle/internal/content"
 	"github.com/harshit3011/logicle/internal/httpapi"
 	"github.com/harshit3011/logicle/internal/store"
@@ -73,7 +75,8 @@ func usage() {
 usage: logicle <command> [flags]
 
 commands:
-  serve      run the HTTP API (env: PORT, DATABASE_URL, AUTO_MIGRATE)
+  serve      run the HTTP API (env: PORT, DATABASE_URL, AUTO_MIGRATE, CORS_ORIGINS,
+             CLIENT_IP_HEADER, LOGICLE_NOW)
   migrate    apply database migrations
   seed       validate content/config and sync into Postgres  [-config dir] [-content dir]
   validate   validate content/config only                    [-config dir] [-content dir]
@@ -115,9 +118,13 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 
+	clk, err := devClock(log)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              ":" + env("PORT", "8080"),
-		Handler:           httpapi.NewRouter(httpapi.Deps{Log: log, DB: st}),
+		Handler:           httpapi.NewRouter(httpapi.Deps{Log: log, Store: st, Clock: clk, Config: apiConfig()}, nil),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -137,6 +144,40 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+func apiConfig() httpapi.Config {
+	var origins []string
+	for _, o := range strings.Split(env("CORS_ORIGINS", "http://localhost:5173"), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			origins = append(origins, o)
+		}
+	}
+	return httpapi.Config{
+		DefaultTrack:    config.App.DefaultTrack,
+		Launch:          config.App.Launch(),
+		CORSOrigins:     origins,
+		ClientIPHeader:  os.Getenv("CLIENT_IP_HEADER"),
+		LateSubmitGrace: 2 * time.Hour,
+	}
+}
+
+// devClock honours LOGICLE_NOW (RFC 3339 or YYYY-MM-DD) to pretend it's another moment, so you
+// can play any day's daily locally. Time keeps moving forward from there. Never set it in prod.
+func devClock(log *slog.Logger) (clock.Clock, error) {
+	v := os.Getenv("LOGICLE_NOW")
+	if v == "" {
+		return clock.Real{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		if t, err = time.Parse(time.DateOnly, v); err != nil {
+			return nil, fmt.Errorf("LOGICLE_NOW: want RFC 3339 or YYYY-MM-DD, got %q", v)
+		}
+		t = t.Add(12 * time.Hour) // midday UTC
+	}
+	log.Warn("LOGICLE_NOW is set: using a shifted clock (dev only)", "now", t.UTC().Format(time.RFC3339))
+	return clock.Offset{D: time.Until(t)}, nil
 }
 
 func runMigrate(ctx context.Context, log *slog.Logger) error {

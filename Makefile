@@ -29,7 +29,7 @@ test: ## Unit tests (DB integration tests skip unless TEST_DATABASE_URL is set)
 
 test-db: export TEST_DATABASE_URL := $(TEST_DATABASE_URL)
 test-db: ## All tests, including integration tests against the logicle_test database
-	go test ./...
+	go test -count=1 -p 1 ./...  # -p 1: packages share the test DB
 
 build:
 	go build -o bin/logicle ./cmd/logicle

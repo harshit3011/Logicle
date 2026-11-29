@@ -24,6 +24,9 @@ services:
       PORT: "8080"
       AUTO_MIGRATE: "true"
       LOG_FORMAT: text
+      CORS_ORIGINS: http://localhost:5173
+      # Dev only: pretend it is another day, e.g. LOGICLE_NOW=2026-12-07 make dev
+      LOGICLE_NOW: ${LOGICLE_NOW:-}
     ports: ["8080:8080"]
     depends_on:
       db:

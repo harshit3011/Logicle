@@ -4,7 +4,7 @@ A Wordle-style daily interview-prep game for developers: one global challenge pe
 (resets 00:00 UTC), plus unlimited practice. Topics rotate by weekday; formats are open-ended
 **design** prompts and rapid-fire **quizzes**.
 
-> Status: milestone 1 (skeleton, schema, content pipeline). Full README — architecture diagram,
+> Status: milestone 2 (API + tests). Full README — architecture diagram,
 > deploy notes — lands in milestone 5.
 
 ## Quick start
@@ -32,6 +32,30 @@ internal/store/     Postgres (pgx, plain SQL), migrations runner, idempotent see
 internal/httpapi/   HTTP routes (chi)
 migrations/         forward-only SQL migrations (embedded)
 ```
+
+## API
+
+All errors share one shape: `{"error": {"code", "message", "fields"?, "details"?}}`.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/topics` | cached 5 min |
+| `GET /api/daily[?track=mix]` | today's challenge, spoiler-free; `tomorrow` teaser; CDN-cached until (at most) the reset |
+| `GET /api/daily/stats[?date=&score=&time=]` | plays, avg/median time, score + hint distributions, percentile; cached 30 s |
+| `GET /api/practice[?topic=&format=&level=&exclude=a,b]` | random challenge (never today's or a future daily) |
+| `GET /api/challenges/:id` | spoiler-free view (for reloading a practice game) |
+| `GET /api/challenges/:id/hint/:n` | design hint n (1–3) |
+| `POST /api/challenges/:id/reveal` | design reference answer + key points |
+| `POST /api/challenges/:id/quiz/:q/answer` | `{"answer": "..."}` → `correct`, `answer`, `explanation` |
+| `POST /api/results` | server-scored; daily once per device; rate limited per device + IP |
+
+Spoiler safety: initial payloads never contain hints, key points, answers or explanations; MCQ
+options are shuffled deterministically; challenges pinned to a *future* date 404 everywhere.
+A daily started before 00:00 UTC can still be submitted for its own day for 2 hours.
+
+Env: `DATABASE_URL`, `PORT`, `AUTO_MIGRATE`, `CORS_ORIGINS` (comma-separated, or `*`),
+`CLIENT_IP_HEADER` (trusted proxy header such as `Fly-Client-IP` / `CF-Connecting-IP`; unset =
+socket address), `LOG_FORMAT=json`, and dev-only `LOGICLE_NOW=2026-12-07` to play any day locally.
 
 ## Renaming the app
 
