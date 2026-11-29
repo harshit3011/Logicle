@@ -1,0 +1,19 @@
+# Go
+/bin/
+/logicle
+/logicle.exe
+*.test
+coverage.out
+
+# Node / web
+node_modules/
+web/dist/
+*.local
+
+# Env & editors
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,43 @@
+# Topics are data, not enums. Add one here, create content/<slug>/, and re-run `make seed`.
+# color is the label color (hex) used for topic chips.
+topics:
+  - slug: system-design
+    name: System Design
+    emoji: "🏗️"
+    color: "#1f6feb"
+  - slug: lld
+    name: Low-Level Design
+    emoji: "🧩"
+    color: "#8250df"
+  - slug: databases
+    name: Databases
+    emoji: "🗄️"
+    color: "#bf8700"
+  - slug: networking
+    name: Networking
+    emoji: "🌐"
+    color: "#1a7f37"
+  - slug: os-concurrency
+    name: OS & Concurrency
+    emoji: "🧵"
+    color: "#bc4c00"
+  - slug: dsa
+    name: DSA
+    emoji: "🧮"
+    color: "#bf3989"
+  - slug: backend-apis
+    name: Backend & APIs
+    emoji: "🔌"
+    color: "#1b7c83"
+  - slug: devops-cloud
+    name: DevOps & Cloud
+    emoji: "☁️"
+    color: "#54aeff"
+  - slug: genai-agentic
+    name: GenAI & Agentic AI
+    emoji: "🤖"
+    color: "#c297ff"
+  - slug: frontend
+    name: Frontend
+    emoji: "🎨"
+    color: "#ff8182"

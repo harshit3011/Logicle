@@ -1,0 +1,12 @@
+# Weekday → topic(s) for each daily track. When no explicit override exists for a date
+# (see schedule.yaml), the daily is picked from the union of that weekday's topics.
+# v1 has a single track, "mix". Weekdays: mon tue wed thu fri sat sun (all 7 required).
+tracks:
+  mix:
+    mon: [system-design]
+    tue: [databases]
+    wed: [lld]
+    thu: [networking, os-concurrency]
+    fri: [genai-agentic]
+    sat: [devops-cloud]
+    sun: [dsa]

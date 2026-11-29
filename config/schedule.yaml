@@ -1,0 +1,10 @@
+# Explicit daily overrides. Any date not listed here is auto-picked from rotation.yaml.
+# Re-run `make seed` after editing. track defaults to "mix".
+#
+# overrides:
+#   - date: 2026-12-05
+#     challenge: system-design-001
+#   - date: 2026-12-25
+#     track: mix
+#     challenge: frontend-001
+overrides: []
