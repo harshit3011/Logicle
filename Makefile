@@ -4,9 +4,9 @@ DATABASE_URL      ?= postgres://logicle:logicle@localhost:5433/logicle?sslmode=d
 TEST_DATABASE_URL ?= postgres://logicle:logicle@localhost:5433/logicle_test?sslmode=disable
 export DATABASE_URL
 
-.PHONY: dev db down migrate seed validate test test-db build
+.PHONY: dev web db down migrate seed validate test test-db test-web build web-build
 
-dev: ## Postgres + API in Docker (API auto-migrates). Then run `make seed` once.
+dev: ## Postgres + API in Docker (API auto-migrates). Then `make seed` once and `make web`.
 	docker compose up --build
 
 db: ## Postgres only, in the background (for running the API with `go run`)
@@ -33,3 +33,12 @@ test-db: ## All tests, including integration tests against the logicle_test data
 
 build:
 	go build -o bin/logicle ./cmd/logicle
+
+web: ## Frontend dev server on :5173 (proxies /api to :8080)
+	cd web && npm install && npm run dev
+
+test-web: ## Frontend unit tests + type-check
+	cd web && npm test && npm run typecheck
+
+web-build:
+	cd web && npm ci && npm run build

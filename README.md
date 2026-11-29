@@ -4,17 +4,19 @@ A Wordle-style daily interview-prep game for developers: one global challenge pe
 (resets 00:00 UTC), plus unlimited practice. Topics rotate by weekday; formats are open-ended
 **design** prompts and rapid-fire **quizzes**.
 
-> Status: milestone 2 (API + tests). Full README — architecture diagram,
+> Status: milestone 3 (frontend daily flow). Full README — architecture diagram,
 > deploy notes — lands in milestone 5.
 
 ## Quick start
 
-Requirements: Go 1.27+, Docker, GNU make (Windows: `scoop install make`).
+Requirements: Go 1.27+, Node 20+, Docker, GNU make (Windows: `scoop install make`).
 
 ```sh
 make dev        # Postgres (host port 5433) + API on :8080; the API auto-migrates
 make seed       # in another terminal: validate content + upsert into Postgres
-curl localhost:8080/healthz
+make web        # frontend on http://localhost:5173
+# Before launch day the daily 404s with "not_launched"; to play a given day locally:
+#   LOGICLE_NOW=2026-12-07 docker compose up -d api
 ```
 
 Other targets: `make validate` (content check, no DB), `make test`, `make test-db`
