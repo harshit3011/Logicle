@@ -422,3 +422,23 @@ func TestClientIP(t *testing.T) {
 		t.Errorf("invalid header value should fall back to socket, got %s", got)
 	}
 }
+
+func TestDailyImage(t *testing.T) {
+	e := setup(t, time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC), nil)
+	check := func(what string, maxAge string) {
+		t.Helper()
+		r := e.do("GET", "/og/daily.png", "")
+		expect(t, r, 200, what)
+		if r.hdr.Get("Content-Type") != "image/png" || !strings.HasPrefix(r.raw, "\x89PNG\r\n\x1a\n") {
+			t.Fatalf("%s: not a PNG (%s)", what, r.hdr.Get("Content-Type"))
+		}
+		if cc := r.hdr.Get("Cache-Control"); !strings.Contains(cc, "max-age="+maxAge+",") {
+			t.Fatalf("%s: Cache-Control %q, want max-age=%s", what, cc, maxAge)
+		}
+	}
+	check("pre-launch teaser", "1800") // capped at the 30 minutes left before the reset
+
+	e.clk.Set(time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)) // the pinned frontend-002 day
+	check("daily card", "3600")
+	expect(t, e.do("GET", "/og/daily.png?track=nope", ""), 422, "unknown track")
+}

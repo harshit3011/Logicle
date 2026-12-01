@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,7 @@ import (
 	"github.com/harshit3011/logicle/internal/content"
 	"github.com/harshit3011/logicle/internal/daily"
 	"github.com/harshit3011/logicle/internal/game"
+	"github.com/harshit3011/logicle/internal/og"
 	"github.com/harshit3011/logicle/internal/ratelimit"
 	"github.com/harshit3011/logicle/internal/stats"
 	"github.com/harshit3011/logicle/internal/store"
@@ -29,6 +31,8 @@ type Config struct {
 	ClientIPHeader string // trusted proxy header for the client IP; "" = use the socket address
 	// LateSubmitGrace lets a daily started before 00:00 UTC still be submitted for its own day.
 	LateSubmitGrace time.Duration
+	Brand           string // app name drawn on preview images
+	SiteURL         string // public site URL; its host is drawn on preview images
 }
 
 // Deps are the API's collaborators.
@@ -69,6 +73,8 @@ type api struct {
 	embargo    *ttlCache[string, bool]
 	dailyIDs   *ttlCache[string, string] // "date/track" → challenge id
 	summaries  *ttlCache[string, stats.Summary]
+	ogImages   *ttlCache[string, []byte] // "date/track" → PNG
+	ogRenderer func() (*og.Renderer, error)
 }
 
 // NewRouter builds the root handler. limits may be nil for defaults.
@@ -96,6 +102,11 @@ func NewRouter(d Deps, limits *RateLimits) http.Handler {
 		embargo:    newTTL[string, bool](time.Minute),
 		dailyIDs:   newTTL[string, string](time.Minute),
 		summaries:  newTTL[string, stats.Summary](30 * time.Second),
+		ogImages:   newTTL[string, []byte](10 * time.Minute),
+		ogRenderer: sync.OnceValues(og.New),
+	}
+	if a.Config.Brand == "" {
+		a.Config.Brand = "Logicle"
 	}
 
 	r := chi.NewRouter()
@@ -111,6 +122,7 @@ func NewRouter(d Deps, limits *RateLimits) http.Handler {
 	})
 
 	r.Get("/healthz", a.health)
+	r.With(limitByIP(a.limits.PerIP, d.Config.ClientIPHeader)).Get("/og/daily.png", a.getDailyImage)
 	r.Route("/api", func(r chi.Router) {
 		r.Use(limitByIP(a.limits.PerIP, d.Config.ClientIPHeader))
 		r.Get("/topics", a.getTopics)

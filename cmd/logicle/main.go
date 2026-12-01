@@ -75,8 +75,8 @@ func usage() {
 usage: logicle <command> [flags]
 
 commands:
-  serve      run the HTTP API (env: PORT, DATABASE_URL, AUTO_MIGRATE, CORS_ORIGINS,
-             CLIENT_IP_HEADER, LOGICLE_NOW)
+  serve      run the HTTP API (env: PORT, DATABASE_URL, AUTO_MIGRATE, AUTO_SEED,
+             CORS_ORIGINS, CLIENT_IP_HEADER, LOG_FORMAT, LOGICLE_NOW)
   migrate    apply database migrations
   seed       validate content/config and sync into Postgres  [-config dir] [-content dir]
   validate   validate content/config only                    [-config dir] [-content dir]
@@ -116,6 +116,19 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 		if _, err := st.Migrate(ctx, migrations.FS, log); err != nil {
 			return err
 		}
+	}
+	// AUTO_SEED syncs the content baked into the image on boot, so a deploy ships new challenges
+	// without a separate release step. The sync is idempotent and skips unchanged rows.
+	if auto, _ := strconv.ParseBool(os.Getenv("AUTO_SEED")); auto {
+		b, err := loadBundle(nil, "seed")
+		if err != nil {
+			return err
+		}
+		report, err := st.Sync(ctx, b, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		log.Info("seed complete", "report", report.String())
 	}
 
 	clk, err := devClock(log)
@@ -159,6 +172,8 @@ func apiConfig() httpapi.Config {
 		CORSOrigins:     origins,
 		ClientIPHeader:  os.Getenv("CLIENT_IP_HEADER"),
 		LateSubmitGrace: 2 * time.Hour,
+		Brand:           config.App.Name,
+		SiteURL:         config.App.SiteURL,
 	}
 }
 

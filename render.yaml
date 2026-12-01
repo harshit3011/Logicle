@@ -1,0 +1,23 @@
+# Render Blueprint for the API (Dashboard → New → Blueprint, pointing at this repo).
+# DATABASE_URL is prompted for on first sync (use Neon's direct connection string).
+services:
+  - type: web
+    name: logicle-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: LOG_FORMAT
+        value: json
+      - key: AUTO_MIGRATE
+        value: "true"
+      - key: AUTO_SEED
+        value: "true"
+      - key: CLIENT_IP_HEADER
+        value: X-Forwarded-For   # rightmost entry = the address Render's proxy saw
+      - key: CORS_ORIGINS
+        value: https://logicle.example.com

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,12 +22,20 @@ type SyncReport struct {
 	RotationRows        int
 	ScheduleUpserted    int
 	ScheduleRemoved     int
+	ScheduleKept        []string // "date/track" overrides ignored because that day was already played
 }
 
 func (r SyncReport) String() string {
 	return fmt.Sprintf("topics=%d challenges(inserted=%d updated=%d unchanged=%d retired=%d) rotation=%d schedule(upserted=%d removed=%d)",
 		r.Topics, r.ChallengesInserted, r.ChallengesUpdated, r.ChallengesUnchanged, r.ChallengesRetired,
-		r.RotationRows, r.ScheduleUpserted, r.ScheduleRemoved)
+		r.RotationRows, r.ScheduleUpserted, r.ScheduleRemoved) + keptSuffix(r.ScheduleKept)
+}
+
+func keptSuffix(kept []string) string {
+	if len(kept) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" schedule-ignored(already played: %s)", strings.Join(kept, ", "))
 }
 
 // Sync upserts a validated bundle in one transaction. It is idempotent: running it twice
@@ -40,7 +49,9 @@ func (r SyncReport) String() string {
 //   - weekday_rotation: replaced wholesale from config.
 //   - daily_schedule: manual overrides upserted (replacing an auto pick for that date);
 //     manual rows for today or later that were removed from config are deleted so the
-//     date falls back to the rotation. Past rows are history and are kept.
+//     date falls back to the rotation. Past rows are history and are kept, and an override
+//     for a past date — or for today once anyone has played it — is ignored (and reported)
+//     rather than rewriting a daily people already played.
 func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (SyncReport, error) {
 	var r SyncReport
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -123,6 +134,9 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 		tag, err = tx.Exec(ctx, `
 			DELETE FROM daily_schedule ds
 			WHERE ds.source = 'manual' AND ds.date >= $1::date
+			  AND NOT EXISTS ( -- never swap out a daily someone already played
+				SELECT 1 FROM results res
+				WHERE res.mode = 'daily' AND res.date = ds.date AND res.track = ds.track)
 			  AND NOT EXISTS (
 				SELECT 1 FROM unnest($2::date[], $3::text[]) AS keep(date, track)
 				WHERE keep.date = ds.date AND keep.track = ds.track)`,
@@ -132,7 +146,24 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 		}
 		r.ScheduleRemoved = int(tag.RowsAffected())
 
+		todayStr := today.Format(time.DateOnly)
 		for _, e := range b.Schedule {
+			if e.Date < todayStr {
+				r.ScheduleKept = append(r.ScheduleKept, e.Date+"/"+e.Track)
+				continue
+			}
+			if e.Date == todayStr {
+				var played bool
+				if err := tx.QueryRow(ctx, `
+					SELECT EXISTS (SELECT 1 FROM results WHERE mode = 'daily' AND date = $1::date AND track = $2)`,
+					e.Date, e.Track).Scan(&played); err != nil {
+					return fmt.Errorf("check today's plays: %w", err)
+				}
+				if played {
+					r.ScheduleKept = append(r.ScheduleKept, e.Date+"/"+e.Track)
+					continue
+				}
+			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO daily_schedule (date, track, challenge_id, source)
 				VALUES ($1::date, $2, $3, 'manual')

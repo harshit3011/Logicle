@@ -1,0 +1,39 @@
+# Fly.io config for the API. Rename `app`, then:
+#   fly launch --no-deploy --copy-config
+#   fly secrets set DATABASE_URL='postgres://…neon.tech/logicle?sslmode=require'
+#   fly deploy
+# See README "Deploy" for the full checklist.
+app = "logicle-api"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  LOG_FORMAT = "json"
+  AUTO_MIGRATE = "true"     # forward-only migrations, guarded by a Postgres advisory lock
+  AUTO_SEED = "true"        # sync the challenges baked into the image on boot
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  CORS_ORIGINS = "https://logicle.example.com"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1  # rate limits and caches are in-memory: run one machine
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "3s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

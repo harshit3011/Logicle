@@ -82,3 +82,70 @@ func TestSyncIsIdempotent(t *testing.T) {
 		t.Fatalf("removed challenge should be retired, active=%v err=%v", active, err)
 	}
 }
+
+// Editing schedule.yaml must never swap out a daily that people already played.
+func TestSyncNeverRewritesPlayedDays(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	b, err := content.LoadBundle(os.DirFS("../../config"), os.DirFS("../../content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, c, d := b.Challenges[0], b.Challenges[1], b.Challenges[2]
+	today := time.Date(2029, 12, 10, 0, 0, 0, 0, time.UTC)
+	b.Schedule = []content.ScheduleEntry{
+		{Date: "2029-12-10", Track: "mix", ChallengeID: a.ID}, // today
+		{Date: "2029-12-11", Track: "mix", ChallengeID: a.ID}, // tomorrow
+	}
+	if _, err := st.Sync(ctx, b, today); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Pool.Exec(ctx, `
+		INSERT INTO results (anon_device_id, challenge_id, date, track, mode, format, time_seconds, score, max_score)
+		VALUES ('11111111-1111-4111-8111-111111111111', $1, '2029-12-10', 'mix', 'daily', $2, 60, 1, 5)`, a.ID, a.Format); err != nil {
+		t.Fatal(err)
+	}
+
+	// Re-pin today and a past date: both ignored. Re-pinning tomorrow still works.
+	b.Schedule = []content.ScheduleEntry{
+		{Date: "2029-12-01", Track: "mix", ChallengeID: c.ID},
+		{Date: "2029-12-10", Track: "mix", ChallengeID: c.ID},
+		{Date: "2029-12-11", Track: "mix", ChallengeID: d.ID},
+	}
+	r, err := st.Sync(ctx, b, today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.ScheduleKept) != 2 || r.ScheduleUpserted != 1 {
+		t.Fatalf("report: %s", r)
+	}
+	pinned := func(date string) string {
+		var id string
+		err := st.Pool.QueryRow(ctx, `SELECT challenge_id FROM daily_schedule WHERE date = $1::date AND track = 'mix'`, date).Scan(&id)
+		if err != nil {
+			return "none"
+		}
+		return id
+	}
+	if got := pinned("2029-12-10"); got != a.ID {
+		t.Errorf("today's played daily changed to %s", got)
+	}
+	if got := pinned("2029-12-01"); got != "none" {
+		t.Errorf("past date got pinned to %s", got)
+	}
+	if got := pinned("2029-12-11"); got != d.ID {
+		t.Errorf("tomorrow = %s, want %s", got, d.ID)
+	}
+
+	// Removing today's pin from config must not drop it either.
+	b.Schedule = nil
+	if _, err := st.Sync(ctx, b, today); err != nil {
+		t.Fatal(err)
+	}
+	if got := pinned("2029-12-10"); got != a.ID {
+		t.Errorf("removing the override dropped today's played daily (now %s)", got)
+	}
+	if got := pinned("2029-12-11"); got != "none" {
+		t.Errorf("tomorrow's removed override should fall back to rotation, still %s", got)
+	}
+}

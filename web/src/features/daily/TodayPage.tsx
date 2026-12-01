@@ -5,7 +5,7 @@ import { Outcome } from "../../components/Outcome";
 import { ErrorBox, Spinner, TopicChip } from "../../components/ui";
 import type { Daily } from "../../lib/api";
 import { ApiError, api } from "../../lib/api";
-import { APP_NAME } from "../../lib/brand";
+import { APP_NAME, usePageTitle } from "../../lib/brand";
 import type { PlayRecord } from "../../lib/history";
 import { dailyHistory, dailyRecord, streaks } from "../../lib/history";
 import { readJSON } from "../../lib/storage";
@@ -21,6 +21,7 @@ type Load =
 
 export function TodayPage() {
   const [load, setLoad] = useState<Load>({ status: "loading" });
+  usePageTitle(load.status === "ok" ? `#${load.daily.number} ${load.daily.challenge.title}` : undefined);
 
   const fetchDaily = useCallback(async () => {
     setLoad((l) => (l.status === "ok" ? l : { status: "loading" }));

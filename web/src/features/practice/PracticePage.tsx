@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import { usePageTitle } from "../../lib/brand";
 import { IssueHeader } from "../../components/IssueHeader";
 import { Button, ErrorBox, Label, Segmented, Spinner } from "../../components/ui";
 import type { Challenge, Format, Level, Topic } from "../../lib/api";
@@ -39,6 +40,7 @@ const isDone = (c: Challenge | null) => !!c && readJSON<{ phase?: string } | nul
 const AVOID_RECENT = 40;
 
 export function PracticePage() {
+  usePageTitle("Practice");
   const [params, setParams] = useSearchParams();
   const topic = params.get("topic") ?? "";
   const format: AnyFormat = oneOf(params.get("format"), formats);

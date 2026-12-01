@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { usePageTitle } from "../../lib/brand";
 import { FlameIcon } from "../../components/icons";
 import { Label, StatTile, TopicChip } from "../../components/ui";
 import type { Topic } from "../../lib/api";
@@ -14,6 +15,7 @@ import { formatDuration, shortDate, utcToday } from "../../lib/time";
 const pctText = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
 
 export function ProfilePage() {
+  usePageTitle("Profile");
   const data = useMemo(() => {
     const daily = dailyHistory();
     const dailies = Object.values(daily);
