@@ -263,9 +263,12 @@ func TestQuizFlowAndEmbargo(t *testing.T) {
 		r := e.do(method, p, body)
 		expect(t, r, 404, "embargoed "+p)
 	}
-	for range 10 {
+	for range 30 {
 		r := e.do("GET", "/api/practice?topic=frontend&format=quiz", "")
-		expect(t, r, 404, "practice should not offer an embargoed challenge")
+		expect(t, r, 200, "practice with other frontend quizzes available")
+		if id := r.body["challenge"].(map[string]any)["id"]; id == "frontend-002" {
+			t.Fatal("practice offered the embargoed challenge")
+		}
 	}
 
 	r := e.do("GET", "/api/challenges/networking-001", "")
