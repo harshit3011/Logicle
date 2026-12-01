@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BulbIcon, CheckIcon, ClockIcon, CrossIcon } from "../../components/icons";
 import { Markdown } from "../../components/Markdown";
-import { ResultCard } from "../../components/ResultCard";
+import { Outcome } from "../../components/Outcome";
 import { Button, ErrorBox, Spinner } from "../../components/ui";
 import type { Reveal } from "../../lib/api";
 import { api } from "../../lib/api";
@@ -120,7 +120,7 @@ export function DesignGame(props: GameProps & { streak?: number }) {
 
   return (
     <div className="space-y-6">
-      {s.phase === "done" && s.record && <ResultCard record={s.record} streak={props.streak} note={s.note} />}
+      {s.phase === "done" && s.record && <Outcome record={s.record} streak={props.streak} note={s.note} />}
 
       {!reviewing && <Markdown>{challenge.prompt_md}</Markdown>}
 

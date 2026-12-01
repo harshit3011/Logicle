@@ -83,3 +83,47 @@ export function ErrorBox({ title, message, onRetry }: { title: string; message: 
     </div>
   );
 }
+
+/** Single-choice button group (radio semantics). */
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-md border border-border bg-surface p-0.5">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`h-8 rounded-[5px] px-3 text-sm ${on ? "bg-surface-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted hover:text-fg"}`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Small labelled number tile. */
+export function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="rounded-md border border-border bg-surface px-4 py-3">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="mt-1 font-mono text-2xl font-semibold tabular">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { IssueHeader } from "../../components/IssueHeader";
-import { ResultCard } from "../../components/ResultCard";
+import { Outcome } from "../../components/Outcome";
 import { ErrorBox, Spinner, TopicChip } from "../../components/ui";
 import type { Daily } from "../../lib/api";
 import { ApiError, api } from "../../lib/api";
@@ -64,11 +65,22 @@ function Today({ daily, skewMs, onReset }: { daily: Daily; skewMs: number; onRes
     <div className="space-y-6">
       <IssueHeader challenge={challenge} number={daily.number} done={!!record} />
       {record && !gameDone ? (
-        <ResultCard record={record} streak={streak} />
+        <Outcome record={record} streak={streak} />
       ) : challenge.format === "design" ? (
         <DesignGame {...props} />
       ) : (
         <QuizGame {...props} />
+      )}
+      {record && (
+        <Link
+          to={`/practice?topic=${encodeURIComponent(challenge.topic.slug)}`}
+          className="flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3 text-sm hover:border-muted"
+        >
+          <span>
+            Want more? <span className="text-muted">Practice more {challenge.topic.name} while you wait.</span>
+          </span>
+          <span aria-hidden className="text-accent">→</span>
+        </Link>
       )}
       <UpNext daily={daily} skewMs={skewMs} onReset={onReset} />
     </div>

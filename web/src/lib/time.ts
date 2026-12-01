@@ -40,3 +40,10 @@ export function addDays(date: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+/** Today's date in UTC, YYYY-MM-DD (dailies reset at 00:00 UTC). */
+export const utcToday = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+
+/** "Dec 10" style label for a YYYY-MM-DD date. */
+export const shortDate = (date: string) =>
+  new Date(date + "T00:00:00Z").toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });

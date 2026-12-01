@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CrossIcon } from "../../components/icons";
 import { Markdown } from "../../components/Markdown";
-import { ResultCard } from "../../components/ResultCard";
+import { Outcome } from "../../components/Outcome";
 import { Button, ErrorBox, Spinner } from "../../components/ui";
 import type { AnswerCheck, Question } from "../../lib/api";
 import { api } from "../../lib/api";
@@ -150,7 +150,7 @@ export function QuizGame(props: GameProps & { streak?: number }) {
   if (s.phase === "done") {
     return (
       <div className="space-y-6">
-        {s.record && <ResultCard record={s.record} streak={props.streak} note={s.note} />}
+        {s.record && <Outcome record={s.record} streak={props.streak} note={s.note} />}
         <section aria-label="Review" className="space-y-3">
           <h2 className="text-sm font-semibold">Review</h2>
           {questions.map((qq, i) => {

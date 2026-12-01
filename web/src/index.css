@@ -139,3 +139,11 @@
     @apply bg-surface font-semibold;
   }
 }
+
+/* Profile heatmap: one hue (success green) stepped from the empty cell to full strength, so the
+   ramp stays sequential and follows the theme in both light and dark. */
+.heat-0 { background: var(--surface-2); }
+.heat-1 { background: color-mix(in srgb, var(--success) 30%, var(--surface-2)); }
+.heat-2 { background: color-mix(in srgb, var(--success) 52%, var(--surface-2)); }
+.heat-3 { background: color-mix(in srgb, var(--success) 76%, var(--surface-2)); }
+.heat-4 { background: var(--success); }

@@ -13,25 +13,29 @@ function Logo() {
   );
 }
 
-const nav = [{ to: "/", label: "Today" }];
+const nav = [
+  { to: "/", label: "Today" },
+  { to: "/practice", label: "Practice" },
+  { to: "/profile", label: "Profile" },
+];
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 border-b border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-6 px-4">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-4 px-4 sm:gap-6">
           <Link to="/" className="inline-flex items-center gap-2.5 font-semibold tracking-tight">
             <Logo />
             {APP_NAME}
           </Link>
-          <nav className="flex gap-1 text-sm">
+          <nav className="flex gap-0.5 text-sm sm:gap-1">
             {nav.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
                 end
                 className={({ isActive }) =>
-                  `rounded-md px-3 py-1.5 ${isActive ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"}`
+                  `rounded-md px-2.5 py-1.5 sm:px-3 ${isActive ? "bg-surface-2 text-fg" : "text-muted hover:text-fg"}`
                 }
               >
                 {n.label}

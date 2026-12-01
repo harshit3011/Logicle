@@ -78,6 +78,37 @@ export interface ResultResponse {
   correct?: boolean[];
 }
 
+export interface StatsBucket {
+  value: number;
+  count: number;
+}
+
+export interface DailyStats {
+  date: string;
+  number: number;
+  track: string;
+  challenge_id: string;
+  format: Format;
+  stats: {
+    plays: number;
+    max_score: number;
+    avg_score: number;
+    avg_time_seconds: number;
+    median_time_seconds: number;
+    score_distribution: StatsBucket[];
+    hint_distribution: StatsBucket[];
+  };
+  /** Present when score+time were sent and someone has played. better_than is 0-100. */
+  percentile: { score: number; time_seconds: number; better_than: number } | null;
+}
+
+export interface PracticeFilters {
+  topic?: string;
+  format?: Format | "";
+  level?: Level | "";
+  exclude?: string[];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -113,8 +144,22 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
 
 const enc = encodeURIComponent;
 
+function query(params: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
 export const api = {
   daily: () => request<Daily>("GET", "/api/daily"),
+  dailyStats: (p: { date?: string; score?: number; time?: number } = {}) =>
+    request<DailyStats>("GET", `/api/daily/stats${query(p)}`),
+  practice: (f: PracticeFilters = {}) =>
+    request<{ challenge: Challenge }>(
+      "GET",
+      `/api/practice${query({ topic: f.topic, format: f.format, level: f.level, exclude: f.exclude?.join(",") })}`,
+    ),
   topics: () => request<{ topics: Topic[] }>("GET", "/api/topics"),
   challenge: (id: string) => request<{ challenge: Challenge }>("GET", `/api/challenges/${enc(id)}`),
   hint: (id: string, n: number) =>

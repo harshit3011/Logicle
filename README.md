@@ -4,8 +4,14 @@ A Wordle-style daily interview-prep game for developers: one global challenge pe
 (resets 00:00 UTC), plus unlimited practice. Topics rotate by weekday; formats are open-ended
 **design** prompts and rapid-fire **quizzes**.
 
-> Status: milestone 3 (frontend daily flow). Full README — architecture diagram,
-> deploy notes — lands in milestone 5.
+> Status: milestone 4 (daily stats, practice mode, profile). Full README — architecture
+> diagram, deploy notes — lands in milestone 5.
+
+**Pages:** `/` today's daily (results card + everyone's score distribution and your
+percentile) · `/practice?topic=&format=&level=` unlimited practice; filters live in the URL,
+so links like `/practice?topic=databases&format=quiz` can be shared · `/profile` streaks,
+a year heatmap of daily scores, per-topic stats and recent plays. Profile data lives in
+`localStorage` only (no accounts in v1).
 
 ## Quick start
 
