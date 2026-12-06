@@ -42,3 +42,11 @@ Unknown keys are rejected (so a typo like `keypoints:` can't silently drop data)
 - Body is an optional intro. No reference-answer section.
 
 Deleting a file retires the challenge (`active = false`) rather than deleting it, so history stays intact.
+
+## Dailies and practice
+
+A challenge in a topic that's on a weekday (`config/rotation.yaml`) becomes a daily once, then
+practice offers it from the next day. Until it has run it's hidden everywhere, because it could
+still be a future daily. Topics listed under `practice_only` never become dailies; their
+challenges are in practice from day one. `make validate` warns if a weekday draws from fewer
+than 5 challenges, and `make runway` shows when dailies will start to repeat.

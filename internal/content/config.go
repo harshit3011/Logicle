@@ -67,13 +67,14 @@ func loadTopics(fsys fs.FS, errs *Errors) []Topic {
 	return doc.Topics
 }
 
-func loadRotation(fsys fs.FS, topics map[string]bool, errs *Errors) []RotationEntry {
+func loadRotation(fsys fs.FS, topics map[string]bool, errs *Errors) ([]RotationEntry, []string) {
 	const file = "config/rotation.yaml"
 	var doc struct {
-		Tracks map[string]map[string][]string `yaml:"tracks"`
+		Tracks       map[string]map[string][]string `yaml:"tracks"`
+		PracticeOnly []string                       `yaml:"practice_only"`
 	}
 	if !decodeStrict(fsys, "rotation.yaml", &doc, errs) {
-		return nil
+		return nil, nil
 	}
 	if _, ok := doc.Tracks[DefaultTrack]; !ok {
 		errs.add(file, "tracks", "the %q track is required", DefaultTrack)
@@ -118,7 +119,26 @@ func loadRotation(fsys fs.FS, topics map[string]bool, errs *Errors) []RotationEn
 			}
 		}
 	}
-	return out
+
+	// practice_only: topics deliberately kept out of dailies (their challenges are practice-only).
+	inRotation := map[string]bool{}
+	for _, r := range out {
+		inRotation[r.Topic] = true
+	}
+	seen := map[string]bool{}
+	for i, t := range doc.PracticeOnly {
+		field := fmt.Sprintf("practice_only[%d]", i)
+		switch {
+		case !topics[t]:
+			errs.add(file, field, "unknown topic %q", t)
+		case inRotation[t]:
+			errs.add(file, field, "topic %q is also on a weekday; a topic is either in the rotation or practice-only", t)
+		case seen[t]:
+			errs.add(file, field, "duplicate topic %q", t)
+		}
+		seen[t] = true
+	}
+	return out, doc.PracticeOnly
 }
 
 func loadSchedule(fsys fs.FS, challengeIDs map[string]bool, errs *Errors) []ScheduleEntry {

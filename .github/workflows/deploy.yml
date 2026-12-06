@@ -56,8 +56,8 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
-      - name: Validate content
-        run: go run ./cmd/logicle validate
+      - name: Validate content (warnings show as annotations)
+        run: go run ./cmd/logicle validate -github
       - name: Test (with Postgres)
         run: go test -count=1 -p 1 ./...
 
@@ -132,6 +132,25 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
         run: docker run --rm -e DATABASE_URL -e LOG_FORMAT=text "$IMAGE:$TAG" release
+
+      # Non-blocking: how many days of new dailies the content just released gives. Shown in
+      # the job summary; a low runway is a warning annotation, never a failed deploy.
+      - name: Runway note
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          launch="$(sed -n 's/^ *LAUNCH_DATE *= *"\([0-9-]*\)".*/\1/p' fly.toml)"
+          set +e
+          docker run --rm -e DATABASE_URL -e LAUNCH_DATE="$launch" "$IMAGE:$TAG" runway -warn-days 14 -format markdown > runway.md
+          code=$?
+          set -e
+          cat runway.md >> "$GITHUB_STEP_SUMMARY"
+          case "$code" in
+            0) ;;
+            3) echo "::warning::Daily runway is below 14 days: $(grep -m1 '^Runway:' runway.md)" ;;
+            *) echo "::warning::Runway check failed (exit $code); the deploy continues." ;;
+          esac
 
       - name: Deploy to Fly
         run: flyctl deploy --app "$FLY_APP" --image "$IMAGE:$TAG" --ha=false --wait-timeout 300

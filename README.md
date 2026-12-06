@@ -23,7 +23,7 @@ https://logicle.example.com
 | Page | What's there |
 |---|---|
 | `/` | Today's challenge. Finishing shows the results card (styled as a merged PR), share buttons, everyone's score distribution and your percentile. |
-| `/practice?topic=&format=&level=` | Unlimited practice. Filters live in the URL, so `/practice?topic=databases&format=quiz` is shareable. |
+| `/practice?topic=&format=&level=` | Unlimited practice with past dailies and practice-only topics (never a future daily). Filters live in the URL, so `/practice?topic=databases&format=quiz` is shareable. |
 | `/profile` | Streaks, a year heatmap of daily scores, per-topic stats and recent plays. |
 
 There are no accounts in v1. A random device id, your history and any in-progress game live in
@@ -88,8 +88,20 @@ UTC date, the API checks `daily_schedule` first (manual pins from `config/schedu
 earlier automatic picks). If there's no entry, it takes that weekday's topics from
 `config/rotation.yaml` and picks deterministically from a hash of the date. Challenges never used
 before come first, then the least recently used one. The pick is written back as `auto`, so it
-never changes after the fact. Challenges pinned to a future date are embargoed: they 404
-everywhere and are left out of practice.
+never changes after the fact. When every challenge for a weekday has run, it repeats in
+least-recently-used order (no error, no blank day); a weekday with no challenges at all falls
+back to any topic.
+
+**What practice can show (no spoilers).** A challenge is offered in practice, or reachable at
+`/api/challenges/:id`, only if it isn't scheduled for today or later and either:
+
+- it has already been a daily (on an earlier date), or
+- its topic is on no weekday (listed under `practice_only` in `config/rotation.yaml`).
+
+A rotation challenge that has never run could still be a future first-time daily, so it stays
+hidden (404, as if it didn't exist) until the day after it runs. Today's daily is reachable only
+as the daily. At launch, practice offers the 10 practice-only challenges (backend APIs and
+frontend: 4 design, 6 quiz), and each day adds yesterday's daily.
 
 ## Quick start
 
@@ -129,6 +141,7 @@ are stored under the shifted date. Clean those up before going back to the real 
 | `make test-db` | Every Go test, including API and store integration tests against `logicle_test` |
 | `make test-web` | Vitest + type-check |
 | `make migrate` / `make seed` / `make release` | Migrations / content sync / both, against `DATABASE_URL` |
+| `make runway` | Upcoming dailies and days until the first repeat |
 | `make build` | Frontend + single binary with it embedded → `bin/logicle` |
 | `make image` | Production Docker image |
 | `make db` / `make down` | Start only Postgres / stop everything |
@@ -147,9 +160,12 @@ Plain `go run`/`go test` builds serve the API alone, so they don't need a fronte
    - **Quiz:** exactly 5 questions. `mcq` takes 2–6 options and `answer` must be one of them;
      `short` is matched case- and whitespace-insensitively, with optional `accept: [...]`
      alternatives.
-3. `make validate` reports every problem at once, as `file: field: problem`.
+3. `make validate` reports every problem at once, as `file: field: problem`, plus warnings
+   (below) that don't block anything.
 4. `make seed` locally. In production, every deploy runs the same sync (`logicle release`)
    before the new version takes traffic.
+5. Check the runway: `make runway` locally. In production the deploy summary shows it, and a
+   weekly job warns below 14 days (see [Daily runway](#daily-runway)).
 
 Deleting a file retires the challenge (`active = false`) rather than deleting its row, so
 history and stats stay intact.
@@ -157,7 +173,9 @@ history and stats stay intact.
 ## Rotation and schedule
 
 **Weekday rotation** (`config/rotation.yaml`). List one or more topics for each weekday. When a
-day lists several topics, the pick comes from all of them together.
+day lists several topics, the pick comes from all of them together. Topics deliberately kept
+out of dailies go under `practice_only`: their challenges are practice-only, which gives
+practice something to offer from day one.
 
 ```yaml
 tracks:
@@ -165,7 +183,22 @@ tracks:
     mon: [system-design]
     thu: [networking, os-concurrency]
     # … all seven days are required
+practice_only: [backend-apis, frontend]
 ```
+
+A weekday's daily repeats every *N* weeks, where *N* is the number of challenges in its
+topics. The shortest weekday therefore sets the runway: with 5 challenges on most days, that's
+35 days.
+
+**Validation warnings.** `logicle validate` (and `seed`) also warn, without failing, about:
+
+- a topic that has challenges but no weekday and isn't `practice_only` (its content would sit idle),
+- a weekday drawing from fewer than 5 challenges (it repeats sooner than every 5 weeks),
+- a challenge pinned twice within 5 weeks in `schedule.yaml`.
+
+`seed` additionally warns when a pin lands within 5 weeks of another daily of the same challenge
+already in the database (including automatic picks). CI shows warnings as annotations
+(`validate -github`), and the real config is kept warning-free by a test.
 
 **Pinning a date** (`config/schedule.yaml`). A pin always wins over rotation, which suits launch
 day, holidays and themed weeks:
@@ -182,7 +215,7 @@ Run `make seed` (or deploy) after editing either file. Played days are history: 
 swap out a daily mid-day. A pin for tomorrow also updates the "Tomorrow" teaser on the site.
 
 **Adding a topic.** Add it to `config/topics.yaml` (slug, name, emoji, label colour), create
-`content/<slug>/` and add it to the rotation. The share image needs that emoji's Twemoji PNG in
+`content/<slug>/` and add it to a weekday (or to `practice_only`). The share image needs that emoji's Twemoji PNG in
 `internal/og/assets/emoji/`. See `internal/og/assets/LICENSES.md` for the download URL, and
 `go test ./internal/og` fails until the PNG is there.
 
@@ -201,7 +234,7 @@ Validation errors are 422 with per-field messages.
 | `GET /api/daily[?track=mix]` | Today's challenge with no spoilers and a `tomorrow` teaser. CDN-cached with a weak ETag, never past the reset (see below). |
 | `GET /api/today` | Public Question of the Day widget feed (below). The only route with CORS. |
 | `GET /api/daily/stats[?date=&score=&time=]` | Plays, average score, median time, score and hint distributions, and your percentile. Cached 30 s. |
-| `GET /api/practice[?topic=&format=&level=&exclude=a,b]` | A random challenge, never today's or a future daily |
+| `GET /api/practice[?topic=&format=&level=&exclude=a,b]` | A random past daily or practice-only challenge (see "What practice can show"). 404 when nothing matches yet. |
 | `GET /api/challenges/:id` | Spoiler-free view |
 | `GET /api/challenges/:id/hint/:n` | Design hint *n* (1–3) |
 | `POST /api/challenges/:id/reveal` | Design reference answer and key points |
@@ -269,7 +302,7 @@ the health check, not on the first request.
 |---|---|---|---|
 | `DATABASE_URL` | serve, migrate, seed, release | none | Postgres connection string. Neon: the direct string, `sslmode=require`. |
 | `APP_URL` | serve | none | Public site origin, e.g. `https://logicle.example.com`. Fills `og:url`/`og:image`, the share-card host and the widget's `playUrl`. |
-| `LAUNCH_DATE` | serve | none | The **public** launch day, `YYYY-MM-DD` (UTC). That day's puzzle is #1; before it, the site, `/api/daily`, `/api/today` and the share image show a countdown, and no daily is picked or saved. Never change it after launch: every number, share text and stat counts from it. |
+| `LAUNCH_DATE` | serve (optional for runway) | none | The **public** launch day, `YYYY-MM-DD` (UTC). That day's puzzle is #1; before it, the site, `/api/daily`, `/api/today` and the share image show a countdown, and no daily is picked or saved. Never change it after launch: every number, share text and stat counts from it. |
 | `PORT` | | `8080` | HTTP port |
 | `APP_ENV` | | `prod` | `prod` or `dev`. Only `dev` honours `DEV_NOW`. |
 | `DEV_NOW` | | unset | **Dev only.** Pretend it's this date or time (RFC 3339 or `YYYY-MM-DD`). Ignored, with a warning, unless `APP_ENV=dev`. |
@@ -379,6 +412,45 @@ https://www.cloudflare.com/ips-v4 and `/ips-v6`. If they differ, the job fails a
 opens listing the added and removed ranges. To update, paste the two lists into the file and
 push. Run the same check locally with `.github/scripts/check-cloudflare-ips.sh`.
 
+### Daily runway
+
+`logicle runway` predicts the upcoming dailies by running the real scheduler against an
+in-memory copy of the database, so its output is exactly what production will pick (unless
+content or pins change). It prints the days until the first repeat, each weekday's first
+repeat, and the upcoming schedule. It reads inside a `READ ONLY` transaction, and exits 3 when
+the runway is below `-warn-days` (default 14). Before launch it counts from `LAUNCH_DATE`.
+
+```sh
+make runway                                            # local database
+DATABASE_URL='postgresql://logicle_readonly:…' LAUNCH_DATE=2026-12-05 \
+  go run ./cmd/logicle runway -warn-days 14 -format markdown
+```
+
+It runs in two places:
+
+- **Every deploy:** a non-blocking step after the release adds the runway to the job summary.
+  A low runway is a warning annotation, never a failed deploy.
+- **Weekly** (`.github/workflows/runway.yml`, Mondays, or run it by hand): below 14 days the job
+  fails and opens an issue (or comments on the open one) with the schedule and the weekdays to
+  write for. It uses its own secret, `RUNWAY_DATABASE_URL`, for a **read-only** role.
+
+Create that role once in the Neon SQL editor (replace `logicle` with the role that owns the
+tables, the one in `PROD_DATABASE_URL`):
+
+```sql
+CREATE ROLE logicle_readonly WITH LOGIN PASSWORD '<generate a strong one>';
+GRANT CONNECT ON DATABASE logicle TO logicle_readonly;
+GRANT USAGE ON SCHEMA public TO logicle_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO logicle_readonly;
+-- tables created by future migrations too:
+ALTER DEFAULT PRIVILEGES FOR ROLE logicle IN SCHEMA public GRANT SELECT ON TABLES TO logicle_readonly;
+ALTER ROLE logicle_readonly SET default_transaction_read_only = on;
+```
+
+Then add its connection string (direct, `sslmode=require`) as the repo secret
+`RUNWAY_DATABASE_URL`. Repeats are the fallback, so a low runway never breaks the game: the
+warning is your cue to write more challenges for the weekdays listed.
+
 ### Rolling back
 
 - **Code.** Go to Actions → **CI / Deploy** → **Run workflow** and enter the full SHA of an
@@ -431,6 +503,7 @@ internal/
   content/          loading + validation of content and config
   store/            Postgres via pgx and plain SQL; migration runner; idempotent seed sync
   daily/            day numbering, reset time, rotation-based deterministic pick
+  runway/           schedule simulation: days until the first repeat
   game/             spoiler-safe views, quiz checking, scoring (DesignGrader seam)
   stats/            distributions and percentiles
   ratelimit/        in-memory token buckets
@@ -440,8 +513,8 @@ web/                React + Vite + TypeScript + Tailwind client (builds into int
   src/features/     daily, design, quiz, practice, profile
   src/lib/          API client, storage, share text, history/streaks, profile maths
 deploy/             local Postgres init (test database)
-.github/            workflows/deploy.yml (CI + deploy + rollback), workflows/cloudflare-ips.yml
-                    (weekly IP-range check), scripts/ (smoke test, range check)
+.github/            workflows/deploy.yml (CI + deploy + rollback), cloudflare-ips.yml and
+                    runway.yml (weekly checks), scripts/ (smoke test, range check)
 fly.toml, render.yaml, Dockerfile, docker-compose.yml, Makefile
 ```
 

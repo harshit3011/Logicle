@@ -22,7 +22,7 @@ func LoadBundle(configFS, contentFS fs.FS) (*Bundle, error) {
 	for _, t := range b.Topics {
 		topics[t.Slug] = true
 	}
-	b.Rotation = loadRotation(configFS, topics, &errs)
+	b.Rotation, b.PracticeOnly = loadRotation(configFS, topics, &errs)
 	b.Challenges = loadChallenges(contentFS, topics, &errs)
 
 	ids := map[string]bool{}
@@ -44,6 +44,7 @@ func LoadBundle(configFS, contentFS fs.FS) (*Bundle, error) {
 	if err := errs.orNil(); err != nil {
 		return nil, err
 	}
+	b.Warnings = warnings(b)
 	return b, nil
 }
 

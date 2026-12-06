@@ -9,7 +9,7 @@ LAUNCH_DATE       ?= 2026-12-05
 VERSION           ?= $(shell git rev-parse --short HEAD)
 export APP_ENV DATABASE_URL APP_URL LAUNCH_DATE
 
-.PHONY: dev db down serve migrate seed release validate test test-db test-web web web-build build image
+.PHONY: dev db down serve migrate seed release runway validate test test-db test-web web web-build build image
 
 dev: ## The production image (web app + API) on :8080 against local Postgres; migrates + seeds first
 	docker compose up --build
@@ -31,6 +31,9 @@ seed: ## Validate content + config from disk and upsert into DATABASE_URL (idemp
 
 release: ## migrate + seed, exactly what a deploy runs
 	go run ./cmd/logicle release -config config -content content
+
+runway: ## Upcoming dailies and days until the first repeat (read-only)
+	go run ./cmd/logicle runway -warn-days 14
 
 validate: ## Validate content + config without a database
 	go run ./cmd/logicle validate -config config -content content

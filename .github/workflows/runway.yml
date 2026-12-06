@@ -1,0 +1,77 @@
+# Weekly daily-runway check: simulates the scheduler against the production database (through a
+# READ-ONLY role) and warns when fewer than 14 days of new dailies remain before a repeat.
+#
+# Repo secret: RUNWAY_DATABASE_URL, a connection string for the read-only Neon role
+# (README → Deploying → Runway check). Never the deploy credentials.
+#
+# Below the threshold: the job fails and opens an issue (or comments on the open one).
+name: Daily runway
+
+on:
+  schedule:
+    - cron: "41 6 * * 1" # Mondays 06:41 UTC
+  workflow_dispatch:
+    inputs:
+      warn_days:
+        description: "Warn when fewer than this many days of new dailies remain"
+        required: false
+        default: "14"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  runway:
+    runs-on: ubuntu-latest
+    env:
+      ISSUE_TITLE: "Daily runway is low: add challenges before dailies repeat"
+      WARN_DAYS: ${{ inputs.warn_days || '14' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check secret
+        env:
+          RUNWAY_DATABASE_URL: ${{ secrets.RUNWAY_DATABASE_URL }}
+        run: |
+          test -n "$RUNWAY_DATABASE_URL" || {
+            echo "::error::RUNWAY_DATABASE_URL secret is not set (read-only Neon role; see README → Deploying → Runway check)"; exit 1; }
+
+      - name: Simulate the schedule
+        id: runway
+        env:
+          DATABASE_URL: ${{ secrets.RUNWAY_DATABASE_URL }}
+        run: |
+          go build -o logicle ./cmd/logicle   # not `go run`: it hides the exit code
+          export LAUNCH_DATE="$(sed -n 's/^ *LAUNCH_DATE *= *"\([0-9-]*\)".*/\1/p' fly.toml)"
+          set +e
+          ./logicle runway -warn-days "$WARN_DAYS" -format markdown > runway.md
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cat runway.md >> "$GITHUB_STEP_SUMMARY"
+          cat runway.md
+
+      - name: Open or update an issue
+        if: steps.runway.outputs.code == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$(cat runway.md)"$'\n\n'"_From [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Close this issue once the runway is back above ${WARN_DAYS} days._"
+          existing="$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number')"
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$ISSUE_TITLE" --body "$body"
+          fi
+
+      - name: Result
+        run: |
+          case "${{ steps.runway.outputs.code }}" in
+            0) echo "Runway is at least ${WARN_DAYS} days." ;;
+            3) echo "::error::Fewer than ${WARN_DAYS} days of new dailies remain. See the job summary or the issue."; exit 1 ;;
+            *) echo "::error::The runway check itself failed (exit ${{ steps.runway.outputs.code }}). Check RUNWAY_DATABASE_URL and the log."; exit 1 ;;
+          esac

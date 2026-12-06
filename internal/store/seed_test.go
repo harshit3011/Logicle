@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,5 +148,35 @@ func TestSyncNeverRewritesPlayedDays(t *testing.T) {
 	}
 	if got := pinned("2029-12-11"); got != "none" {
 		t.Errorf("tomorrow's removed override should fall back to rotation, still %s", got)
+	}
+}
+
+// A pin within five weeks of another daily of the same challenge (here an automatic pick) is
+// reported, not refused.
+func TestSyncWarnsWhenAPinRepeatsTooSoon(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	b, err := content.LoadBundle(os.DirFS("../../config"), os.DirFS("../../content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Date(2029, 12, 10, 0, 0, 0, 0, time.UTC)
+	if _, err := st.Sync(ctx, b, today); err != nil {
+		t.Fatal(err)
+	}
+	id := b.Challenges[0].ID
+	if _, err := st.InsertAutoSchedule(ctx, time.Date(2029, 12, 3, 0, 0, 0, 0, time.UTC), "mix", id); err != nil {
+		t.Fatal(err)
+	}
+	b.Schedule = []content.ScheduleEntry{
+		{Date: "2029-12-20", Track: "mix", ChallengeID: id},                 // 17 days after the auto pick
+		{Date: "2030-03-01", Track: "mix", ChallengeID: b.Challenges[1].ID}, // nothing nearby
+	}
+	r, err := st.Sync(ctx, b, today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], id+" on 2029-12-20") || !strings.Contains(r.Warnings[0], "2029-12-03") {
+		t.Fatalf("warnings = %v", r.Warnings)
 	}
 }

@@ -72,8 +72,12 @@ type Challenge struct {
 
 // Bundle is everything seed needs.
 type Bundle struct {
-	Topics     []Topic
-	Rotation   []RotationEntry
-	Schedule   []ScheduleEntry
-	Challenges []Challenge
+	Topics       []Topic
+	Rotation     []RotationEntry
+	PracticeOnly []string // topics deliberately kept out of dailies (rotation.yaml practice_only)
+	Schedule     []ScheduleEntry
+	Challenges   []Challenge
+	// Warnings are problems that don't block a seed but will hurt the daily: idle topics,
+	// small weekday pools, pins that repeat a challenge too soon. See warnings.go.
+	Warnings []string
 }

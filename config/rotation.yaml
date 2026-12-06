@@ -1,6 +1,10 @@
 # Weekday → topic(s) for each daily track. When no explicit override exists for a date
 # (see schedule.yaml), the daily is picked from the union of that weekday's topics.
 # v1 has a single track, "mix". Weekdays: mon tue wed thu fri sat sun (all 7 required).
+#
+# Runway: a weekday's daily repeats every <challenges in its topics> weeks, so the shortest
+# weekday sets how long the game goes without repeats. `logicle validate` warns below 5;
+# `logicle runway` shows the exact upcoming schedule.
 tracks:
   mix:
     mon: [system-design]
@@ -10,3 +14,8 @@ tracks:
     fri: [genai-agentic]
     sat: [devops-cloud]
     sun: [dsa]
+
+# Topics deliberately kept out of dailies: their challenges are practice-only, so practice has
+# something to offer from day one (rotation challenges only unlock for practice after they've
+# been a daily). Move a topic from here to a weekday to make it a daily topic.
+practice_only: [backend-apis, frontend]

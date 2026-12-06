@@ -86,9 +86,13 @@ func Load(getenv func(string) string, need Need) (Settings, error) {
 			s.AppURL = u.Scheme + "://" + u.Host
 		}
 
-		if v := get("LAUNCH_DATE"); v == "" {
+		if get("LAUNCH_DATE") == "" {
 			errs = append(errs, "LAUNCH_DATE: required (YYYY-MM-DD, UTC; that day is challenge #1)")
-		} else if t, err := time.Parse(time.DateOnly, v); err != nil {
+		}
+	}
+	// Parsed whenever set: `logicle runway` uses it for puzzle numbers and to start at launch.
+	if v := get("LAUNCH_DATE"); v != "" {
+		if t, err := time.Parse(time.DateOnly, v); err != nil {
 			errs = append(errs, fmt.Sprintf("LAUNCH_DATE: want YYYY-MM-DD, got %q", v))
 		} else {
 			s.Launch = t

@@ -281,7 +281,8 @@ func (a *api) getPractice(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.Store.RandomPractice(ctx, f, today)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, codeNotFound, "no practice challenge matches those filters")
+		writeError(w, http.StatusNotFound, codeNotFound,
+			"nothing to practise for those filters yet: challenges from daily topics unlock the day after they've been the daily")
 		return
 	}
 	if err != nil {

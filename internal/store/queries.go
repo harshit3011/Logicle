@@ -68,13 +68,40 @@ func (s *Store) GetChallenge(ctx context.Context, id string) (StoredChallenge, e
 	return c, nil
 }
 
-// IsEmbargoed reports whether a challenge is scheduled as a daily on a date after today, in
-// which case it must not be playable (or peekable) before its day.
-func (s *Store) IsEmbargoed(ctx context.Context, id string, today time.Time) (bool, error) {
+// practiceEligible is the spoiler rule shared by practice picks and direct access, as SQL over
+// challenge alias c and a date parameter. A challenge may be practised only if:
+//
+//   - it is not scheduled as a daily today or later (today's daily, or a future pin or repeat), and
+//   - it has already been a daily (on a date before today), or its topic is on no weekday at all
+//     (a practice-only topic), so it can never be a future first-time daily.
+//
+// Any rotation challenge that has never been a daily is a potential future first-time daily, so
+// it stays hidden until the day after it runs.
+const practiceEligible = `
+	NOT EXISTS (SELECT 1 FROM daily_schedule ds WHERE ds.challenge_id = c.id AND ds.date >= %[1]s::date)
+	AND (
+		EXISTS (SELECT 1 FROM daily_schedule ds WHERE ds.challenge_id = c.id AND ds.date < %[1]s::date)
+		OR NOT EXISTS (SELECT 1 FROM weekday_rotation wr WHERE wr.topic = c.topic)
+	)`
+
+// IsPlayable reports whether a client may see and interact with a challenge today: it is
+// today's daily (on any track), or it passes the practice rule. Everything else 404s, so a
+// guessed id can't reveal a future daily.
+func (s *Store) IsPlayable(ctx context.Context, id string, today time.Time) (bool, error) {
 	var ok bool
-	err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM daily_schedule WHERE challenge_id = $1 AND date > $2::date)`,
+	err := s.Pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM daily_schedule WHERE challenge_id = $1 AND date = $2::date)
+		    OR EXISTS (SELECT 1 FROM challenges c WHERE c.id = $1 AND `+fmt.Sprintf(practiceEligible, "$2")+`)`,
 		id, today.Format(dateFmt)).Scan(&ok)
 	return ok, err
+}
+
+// PracticePoolSize counts the active challenges practice can offer today (no filters).
+func (s *Store) PracticePoolSize(ctx context.Context, today time.Time) (int, error) {
+	var n int
+	err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM challenges c WHERE c.active AND `+fmt.Sprintf(practiceEligible, "$1"),
+		today.Format(dateFmt)).Scan(&n)
+	return n, err
 }
 
 // PracticeFilter narrows a random practice pick. Empty fields match anything.
@@ -83,8 +110,8 @@ type PracticeFilter struct {
 	Exclude              []string
 }
 
-// RandomPractice picks a random active challenge matching f, never one that is today's or a
-// future daily (on any track).
+// RandomPractice picks a random active challenge matching f that passes the practice rule
+// (see practiceEligible): never today's daily, a future daily, or a never-run rotation challenge.
 func (s *Store) RandomPractice(ctx context.Context, f PracticeFilter, today time.Time) (string, error) {
 	exclude := f.Exclude
 	if exclude == nil {
@@ -98,7 +125,7 @@ func (s *Store) RandomPractice(ctx context.Context, f PracticeFilter, today time
 		  AND ($2 = '' OR c.format = $2)
 		  AND ($3 = '' OR c.level = $3)
 		  AND NOT (c.id = ANY($4))
-		  AND NOT EXISTS (SELECT 1 FROM daily_schedule ds WHERE ds.challenge_id = c.id AND ds.date >= $5::date)
+		  AND `+fmt.Sprintf(practiceEligible, "$5")+`
 		ORDER BY random() LIMIT 1`,
 		f.Topic, f.Format, f.Level, exclude, today.Format(dateFmt)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -26,6 +26,9 @@ type SyncReport struct {
 	ScheduleUpserted    int
 	ScheduleRemoved     int
 	ScheduleKept        []string // "date/track" overrides ignored because that day was already played
+	// Warnings: pins that put a challenge within content.MinRepeatGap of another daily of the
+	// same challenge (a pin or an automatic pick already in the database). Not fatal.
+	Warnings []string
 }
 
 func (r SyncReport) String() string {
@@ -181,6 +184,26 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 				return fmt.Errorf("upsert override %s/%s: %w", e.Date, e.Track, err)
 			}
 			r.ScheduleUpserted++
+
+			// A pin close to another daily of the same challenge (pinned or auto-picked) is a
+			// repeat players will notice. Only the database knows the automatic picks.
+			rows, err := tx.Query(ctx, `
+				SELECT date::text FROM daily_schedule
+				WHERE track = $1 AND challenge_id = $2 AND date <> $3::date
+				  AND abs(date - $3::date) < $4
+				ORDER BY date`, e.Track, e.ChallengeID, e.Date, int(content.MinRepeatGap.Hours()/24))
+			if err != nil {
+				return fmt.Errorf("check pin spacing %s/%s: %w", e.Date, e.Track, err)
+			}
+			near, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			if len(near) > 0 {
+				r.Warnings = append(r.Warnings, fmt.Sprintf(
+					"pin %s on %s (track %s) is within %d days of another daily of the same challenge on %s",
+					e.ChallengeID, e.Date, e.Track, int(content.MinRepeatGap.Hours()/24), strings.Join(near, ", ")))
+			}
 		}
 		return nil
 	})

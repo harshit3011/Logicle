@@ -34,6 +34,16 @@ type env struct {
 	h      http.Handler
 	clk    *clock.Fake
 	bundle *content.Bundle
+	st     *store.Store
+}
+
+// pastDaily records id as the daily on date (before "today"), which makes it practiceable.
+func (e *env) pastDaily(id, date string) {
+	e.t.Helper()
+	if _, err := e.st.Pool.Exec(context.Background(),
+		`INSERT INTO daily_schedule (date, track, challenge_id, source) VALUES ($1::date, 'mix', $2, 'manual')`, date, id); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // setup migrates a fresh TEST_DATABASE_URL and seeds the repo content, plus an override pinning
@@ -74,7 +84,7 @@ func setup(t *testing.T, now time.Time, limits *RateLimits) *env {
 			WidgetOrigins: []string{"https://vidya-bodha.com", "https://www.vidya-bodha.com"},
 		},
 	}, limits)
-	return &env{t: t, h: h, clk: clk, bundle: b}
+	return &env{t: t, h: h, clk: clk, bundle: b, st: st}
 }
 
 type resp struct {
@@ -228,9 +238,10 @@ func TestDailyDesignFlow(t *testing.T) {
 	expect(t, e.do("GET", "/api/daily/stats?score=3", ""), 422, "score without time")
 	expect(t, e.do("GET", "/api/daily/stats?date=2026-12-09", ""), 422, "future stats date")
 
-	// Practice never serves today's daily.
+	// Practice never serves today's daily (nor any other never-run system design challenge).
+	expect(t, e.do("GET", "/api/practice?topic=system-design", ""), 404, "no system design has been a daily yet")
 	for range 8 {
-		r = e.do("GET", "/api/practice?topic=system-design", "")
+		r = e.do("GET", "/api/practice", "")
 		expect(t, r, 200, "practice")
 		if r.body["challenge"].(map[string]any)["id"] == id {
 			t.Fatal("practice served today's daily")
@@ -274,6 +285,10 @@ func TestQuizFlowAndEmbargo(t *testing.T) {
 			t.Fatal("practice offered the embargoed challenge")
 		}
 	}
+
+	expect(t, e.do("GET", "/api/challenges/networking-002", ""), 404, "never-run rotation quiz is hidden")
+	e.pastDaily("networking-001", "2026-12-03") // once it has been a daily, it's practiceable
+	e.pastDaily("system-design-001", "2026-11-30")
 
 	r := e.do("GET", "/api/challenges/networking-001", "")
 	expect(t, r, 200, "get quiz")
@@ -346,10 +361,10 @@ func TestValidationAndErrors(t *testing.T) {
 		{"unknown field", "POST", "/api/results", `{"score":5}`, 400, "invalid_json", ""},
 		{"wrong type", "POST", "/api/results", `{"time_seconds":"fast"}`, 422, "validation_failed", "time_seconds"},
 		{"trailing data", "POST", "/api/results", `{} {}`, 400, "invalid_json", ""},
-		{"bad device id", "POST", "/api/results", `{"device_id":"x","challenge_id":"dsa-001","mode":"practice","time_seconds":5,"answers":[null,null,null,null,null]}`, 422, "validation_failed", "device_id"},
-		{"bad mode", "POST", "/api/results", fmt.Sprintf(`{"device_id":%q,"challenge_id":"dsa-001","mode":"ranked","time_seconds":5}`, dev1), 422, "validation_failed", "mode"},
+		{"bad device id", "POST", "/api/results", `{"device_id":"x","challenge_id":"backend-apis-002","mode":"practice","time_seconds":5,"answers":[null,null,null,null,null]}`, 422, "validation_failed", "device_id"},
+		{"bad mode", "POST", "/api/results", fmt.Sprintf(`{"device_id":%q,"challenge_id":"backend-apis-002","mode":"ranked","time_seconds":5}`, dev1), 422, "validation_failed", "mode"},
 		{"unknown challenge", "POST", "/api/results", fmt.Sprintf(`{"device_id":%q,"challenge_id":"nope-001","mode":"practice","time_seconds":5}`, dev1), 404, "not_found", ""},
-		{"quiz wrong answer count", "POST", "/api/results", fmt.Sprintf(`{"device_id":%q,"challenge_id":"dsa-001","mode":"practice","time_seconds":5,"answers":["x"]}`, dev1), 422, "validation_failed", "answers"},
+		{"quiz wrong answer count", "POST", "/api/results", fmt.Sprintf(`{"device_id":%q,"challenge_id":"backend-apis-002","mode":"practice","time_seconds":5,"answers":["x"]}`, dev1), 422, "validation_failed", "answers"},
 		{"stats bad date", "GET", "/api/daily/stats?date=yesterday", "", 422, "validation_failed", "date"},
 	}
 	for _, c := range cases {
@@ -368,7 +383,7 @@ func TestValidationAndErrors(t *testing.T) {
 		})
 	}
 
-	r := e.do("POST", "/api/challenges/dsa-001/quiz/1/answer", "answer=x", "Content-Type", "application/x-www-form-urlencoded")
+	r := e.do("POST", "/api/challenges/backend-apis-002/quiz/1/answer", "answer=x", "Content-Type", "application/x-www-form-urlencoded")
 	expect(t, r, 415, "form body")
 }
 
@@ -400,7 +415,7 @@ func TestResultsRateLimited(t *testing.T) {
 	limits := DefaultRateLimits(clk)
 	limits.ResultsByDevice = ratelimit.New(1, 2, clk)
 	e := setup(t, now, &limits)
-	body := fmt.Sprintf(`{"device_id":%q,"challenge_id":"dsa-001","mode":"practice","time_seconds":5,"answers":[null,null,null,null,null]}`, dev1)
+	body := fmt.Sprintf(`{"device_id":%q,"challenge_id":"backend-apis-002","mode":"practice","time_seconds":5,"answers":[null,null,null,null,null]}`, dev1)
 	var codes []int
 	for range 3 {
 		codes = append(codes, e.do("POST", "/api/results", body).code)

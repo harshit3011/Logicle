@@ -2,6 +2,7 @@ package content
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -218,5 +219,86 @@ func TestRepoContent(t *testing.T) {
 		if perTopic[tp.Slug] < 2 {
 			t.Errorf("topic %s has %d challenges, want >= 2", tp.Slug, perTopic[tp.Slug])
 		}
+	}
+}
+
+func designFor(topic string, n int) string {
+	return strings.NewReplacer("id: lld-001", fmt.Sprintf("id: %s-%03d", topic, n), "slug: thing", fmt.Sprintf("slug: %s-%d", topic, n),
+		"topic: lld", "topic: "+topic).Replace(validDesign)
+}
+
+func TestWarnings(t *testing.T) {
+	files := map[string]string{}
+	for i := 1; i <= 5; i++ {
+		files[fmt.Sprintf("dsa/%d.md", i)] = designFor("dsa", i)
+	}
+	files["lld/1.md"] = designFor("lld", 1)
+	files["lld/2.md"] = designFor("lld", 2)
+	files["web/1.md"] = designFor("web", 1)
+
+	cfg := cfgFS("overrides:\n  - {date: 2026-12-05, challenge: dsa-001}\n  - {date: 2026-12-30, challenge: dsa-001}\n  - {date: 2027-03-01, challenge: dsa-001}\n")
+	cfg["topics.yaml"] = &fstest.MapFile{Data: []byte(topicsYAML + `  - {slug: web, name: Web, emoji: "🖥️", color: "#0969da"}
+`)}
+	b, err := LoadBundle(cfg, contentFS(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(b.Warnings, "\n")
+	for _, want := range []string{
+		`topic "web" has 1 challenge(s) but no weekday`,
+		"tracks.mix.tue draws from [lld] with only 2 challenge(s): its daily repeats every 2 week(s)",
+		"tracks.mix.thu", // dsa + lld = 7: fine, must NOT appear
+		"dsa-001 is pinned on 2026-12-05 and 2026-12-30 (track mix), 25 days apart",
+	} {
+		if want == "tracks.mix.thu" {
+			if strings.Contains(all, want) {
+				t.Errorf("thu draws from 7 challenges and must not warn:\n%s", all)
+			}
+			continue
+		}
+		if !strings.Contains(all, want) {
+			t.Errorf("missing warning %q in:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "2027-03-01") {
+		t.Errorf("a pin 61 days after the previous one must not warn:\n%s", all)
+	}
+
+	// Listing the topic as practice-only silences the idle-topic warning.
+	cfg["rotation.yaml"] = &fstest.MapFile{Data: []byte(rotationYAML + "practice_only: [web]\n")}
+	b, err = LoadBundle(cfg, contentFS(files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(b.Warnings, "\n"), `"web"`) || len(b.PracticeOnly) != 1 {
+		t.Errorf("practice_only topic should not warn: %v", b.Warnings)
+	}
+}
+
+func TestPracticeOnlyValidation(t *testing.T) {
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"unknown":     {"practice_only: [nope]\n", `practice_only[0]: unknown topic "nope"`},
+		"in rotation": {"practice_only: [dsa]\n", `topic "dsa" is also on a weekday`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := cfgFS("overrides: []\n")
+			cfg["rotation.yaml"] = &fstest.MapFile{Data: []byte(rotationYAML + tc.yaml)}
+			_, err := LoadBundle(cfg, contentFS(map[string]string{"lld/a.md": validDesign}))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+// The real repo config must be warning-free: every topic is on a weekday or practice-only,
+// every weekday has at least MinWeekdayPool challenges, and no pin repeats too soon.
+func TestRepoContentHasNoWarnings(t *testing.T) {
+	b, err := LoadBundle(os.DirFS("../../config"), os.DirFS("../../content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range b.Warnings {
+		t.Error(w)
 	}
 }

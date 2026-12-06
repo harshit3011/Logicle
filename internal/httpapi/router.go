@@ -86,7 +86,7 @@ type api struct {
 	topics     *ttlCache[struct{}, []content.Topic]
 	tracks     *ttlCache[struct{}, []string]
 	challenges *ttlCache[string, store.StoredChallenge]
-	embargo    *ttlCache[string, bool]
+	playableC  *ttlCache[string, bool]   // "id/date" → passes the spoiler rule
 	dailyIDs   *ttlCache[string, string] // "date/track" → challenge id
 	summaries  *ttlCache[string, stats.Summary]
 	ogImages   *ttlCache[string, []byte] // "date/track" → PNG
@@ -115,7 +115,7 @@ func NewRouter(d Deps, limits *RateLimits) http.Handler {
 		topics:     newTTL[struct{}, []content.Topic](time.Minute),
 		tracks:     newTTL[struct{}, []string](time.Minute),
 		challenges: newTTL[string, store.StoredChallenge](time.Minute),
-		embargo:    newTTL[string, bool](time.Minute),
+		playableC:  newTTL[string, bool](time.Minute),
 		dailyIDs:   newTTL[string, string](time.Minute),
 		summaries:  newTTL[string, stats.Summary](30 * time.Second),
 		ogImages:   newTTL[string, []byte](10 * time.Minute),
@@ -252,8 +252,9 @@ func (a *api) dailyID(ctx context.Context, date time.Time, track string) (string
 	return a.dailyIDs.load(key, a.now(), func() (string, error) { return a.resolver.Resolve(ctx, date, track) })
 }
 
-// playable loads a challenge that a client may interact with: it must exist and must not be
-// a future daily. Missing and embargoed challenges both 404, so the embargo leaks nothing.
+// playable loads a challenge that a client may interact with: it must exist and be today's
+// daily or pass the practice rule (see store.IsPlayable). Missing and hidden challenges both
+// 404, so a guessed id leaks nothing about future dailies.
 // It writes the error response and returns ok=false on failure.
 func (a *api) playable(w http.ResponseWriter, r *http.Request, id string) (store.StoredChallenge, bool) {
 	if !game.ValidID(id) {
@@ -271,14 +272,14 @@ func (a *api) playable(w http.ResponseWriter, r *http.Request, id string) (store
 		return c, false
 	}
 	today := daily.DateOf(a.now())
-	embargoed, err := a.embargo.load(id+"/"+today.Format(time.DateOnly), a.now(), func() (bool, error) {
-		return a.Store.IsEmbargoed(ctx, id, today)
+	ok, err := a.playableC.load(id+"/"+today.Format(time.DateOnly), a.now(), func() (bool, error) {
+		return a.Store.IsPlayable(ctx, id, today)
 	})
 	if err != nil {
 		a.internalError(w, r, err)
 		return c, false
 	}
-	if embargoed {
+	if !ok {
 		writeError(w, http.StatusNotFound, codeNotFound, "challenge not found")
 		return c, false
 	}

@@ -97,7 +97,7 @@ export function PracticePage() {
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 404
-          ? "No challenges match those filters yet. Try widening them."
+          ? "Nothing to practise for these filters yet. Challenges from daily topics unlock here the day after they've been the daily, so try widening the filters."
           : e instanceof ApiError
             ? e.message
             : "Something went wrong. Please try again.",
