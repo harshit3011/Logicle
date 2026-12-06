@@ -269,7 +269,7 @@ the health check, not on the first request.
 |---|---|---|---|
 | `DATABASE_URL` | serve, migrate, seed, release | none | Postgres connection string. Neon: the direct string, `sslmode=require`. |
 | `APP_URL` | serve | none | Public site origin, e.g. `https://logicle.example.com`. Fills `og:url`/`og:image`, the share-card host and the widget's `playUrl`. |
-| `LAUNCH_DATE` | serve | none | `YYYY-MM-DD` (UTC). That day is challenge #1. |
+| `LAUNCH_DATE` | serve | none | The **public** launch day, `YYYY-MM-DD` (UTC). That day's puzzle is #1; before it, the site, `/api/daily`, `/api/today` and the share image show a countdown, and no daily is picked or saved. Never change it after launch: every number, share text and stat counts from it. |
 | `PORT` | | `8080` | HTTP port |
 | `APP_ENV` | | `prod` | `prod` or `dev`. Only `dev` honours `DEV_NOW`. |
 | `DEV_NOW` | | unset | **Dev only.** Pretend it's this date or time (RFC 3339 or `YYYY-MM-DD`). Ignored, with a warning, unless `APP_ENV=dev`. |
@@ -318,8 +318,13 @@ fly tokens create deploy -a logicle          # → GitHub secret FLY_API_TOKEN
 ```
 
 Non-secret settings live in `fly.toml` under `[env]`: `APP_URL`, `LAUNCH_DATE`,
-`WIDGET_ALLOWED_ORIGINS`, `CLIENT_IP_HEADER=Fly-Client-IP` and `APP_ENV=prod`. Change `APP_URL`
-to your real domain before going live.
+`WIDGET_ALLOWED_ORIGINS`, `CLIENT_IP_HEADER=Fly-Client-IP` and `APP_ENV=prod`. Before the first
+deploy:
+
+- Change `APP_URL` to your real domain.
+- Set `LAUNCH_DATE` to the day the site goes public, so the first puzzle anyone sees is **#1**.
+  Deploying earlier is fine: until that date, visitors see a countdown. A date already in the
+  past means the first public puzzle is #2 or later.
 
 Then in GitHub → **Settings → Secrets and variables → Actions**, add:
 
@@ -367,6 +372,12 @@ fly deploy --ha=false
 Rate limiting keeps working behind the proxy. When a request arrives from a Cloudflare IP range
 (as reported by `Fly-Client-IP`), the app keys on `CF-Connecting-IP`. A request that reaches
 `logicle.fly.dev` directly can't forge that header.
+
+The ranges are embedded from `internal/httpapi/cloudflare_ips.txt`. A scheduled workflow
+(`.github/workflows/cloudflare-ips.yml`, Mondays, or run it by hand) compares that file with
+https://www.cloudflare.com/ips-v4 and `/ips-v6`. If they differ, the job fails and an issue
+opens listing the added and removed ranges. To update, paste the two lists into the file and
+push. Run the same check locally with `.github/scripts/check-cloudflare-ips.sh`.
 
 ### Rolling back
 
@@ -429,7 +440,8 @@ web/                React + Vite + TypeScript + Tailwind client (builds into int
   src/features/     daily, design, quiz, practice, profile
   src/lib/          API client, storage, share text, history/streaks, profile maths
 deploy/             local Postgres init (test database)
-.github/            workflows/deploy.yml (CI + deploy + rollback), scripts/smoke.sh
+.github/            workflows/deploy.yml (CI + deploy + rollback), workflows/cloudflare-ips.yml
+                    (weekly IP-range check), scripts/ (smoke test, range check)
 fly.toml, render.yaml, Dockerfile, docker-compose.yml, Makefile
 ```
 

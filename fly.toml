@@ -13,6 +13,9 @@ kill_timeout = "20s"   # the server drains in-flight requests for up to 15s on S
 [env]
   APP_ENV = "prod"
   APP_URL = "https://logicle.example.com"
+  # The PUBLIC launch day (UTC): that day's puzzle is #1, and earlier days show a countdown.
+  # Set it to the day the site goes live, before the first deploy, and never change it after:
+  # every puzzle number, share text and stat is counted from it.
   LAUNCH_DATE = "2026-12-05"
   LOG_FORMAT = "json"
   CLIENT_IP_HEADER = "Fly-Client-IP" # Cloudflare's CF-Connecting-IP is honoured automatically

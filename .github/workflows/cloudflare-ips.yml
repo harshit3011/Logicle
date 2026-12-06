@@ -1,0 +1,57 @@
+# Weekly check that the Cloudflare IP ranges embedded in the binary
+# (internal/httpapi/cloudflare_ips.txt) still match https://www.cloudflare.com/ips-v4 and /ips-v6.
+# Rate limiting trusts CF-Connecting-IP only from those ranges, so a stale list matters.
+#
+# On a difference the job fails and opens an issue (or comments on the open one).
+# A download failure fails the job without an issue: nothing was compared.
+name: Cloudflare IP ranges
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      ISSUE_TITLE: "Cloudflare IP ranges changed: update internal/httpapi/cloudflare_ips.txt"
+      REPORT: cloudflare-ips-report.md
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare published ranges with the embedded list
+        id: compare
+        run: |
+          set +e
+          ./.github/scripts/check-cloudflare-ips.sh internal/httpapi/cloudflare_ips.txt
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ -f "$REPORT" ]]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit 0
+
+      - name: Open or update an issue
+        if: steps.compare.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          body="$(cat "$REPORT")"$'\n\n'"_Found by [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})._"
+          existing="$(gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number')"
+          if [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --body "$body"
+            echo "Commented on #$existing"
+          else
+            gh issue create --title "$ISSUE_TITLE" --body "$body"
+          fi
+
+      - name: Result
+        run: |
+          case "${{ steps.compare.outputs.code }}" in
+            0) echo "Embedded Cloudflare ranges are up to date." ;;
+            1) echo "::error::Cloudflare's IP ranges changed. See the job summary or the issue; update internal/httpapi/cloudflare_ips.txt and push."; exit 1 ;;
+            *) echo "::error::Couldn't download Cloudflare's lists; nothing was compared. Re-run later."; exit 1 ;;
+          esac

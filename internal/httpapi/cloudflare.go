@@ -1,24 +1,44 @@
 package httpapi
 
-import "net/netip"
-
-// cloudflareRanges are Cloudflare's published edge ranges (https://www.cloudflare.com/ips/).
-// A request whose proxy-reported peer is in one of these came through Cloudflare, so its
-// CF-Connecting-IP header (set by Cloudflare, not the client) names the real visitor.
-var cloudflareRanges = mustPrefixes(
-	"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
-	"108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
-	"162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
-	"2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
-	"2a06:98c0::/29", "2c0f:f248::/32",
+import (
+	_ "embed"
+	"fmt"
+	"net/netip"
+	"strings"
 )
 
-func mustPrefixes(ss ...string) []netip.Prefix {
-	out := make([]netip.Prefix, len(ss))
-	for i, s := range ss {
-		out[i] = netip.MustParsePrefix(s)
+// cloudflareIPs lists Cloudflare's published edge ranges, one CIDR per line. A request whose
+// proxy-reported peer is in one of these came through Cloudflare, so its CF-Connecting-IP header
+// (set by Cloudflare, not the client) names the real visitor.
+//
+//go:embed cloudflare_ips.txt
+var cloudflareIPs string
+
+var cloudflareRanges = mustParseRanges(cloudflareIPs)
+
+// parseRanges reads one CIDR per line, ignoring blank lines and # comments.
+func parseRanges(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for i, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		p, err := netip.ParsePrefix(line)
+		if err != nil {
+			return nil, fmt.Errorf("cloudflare_ips.txt:%d: %w", i+1, err)
+		}
+		out = append(out, p.Masked())
 	}
-	return out
+	return out, nil
+}
+
+func mustParseRanges(s string) []netip.Prefix {
+	p, err := parseRanges(s)
+	if err != nil {
+		panic(err)
+	}
+	return p
 }
 
 func isCloudflare(ip string) bool {

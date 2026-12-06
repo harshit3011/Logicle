@@ -290,3 +290,31 @@ func TestStaticFallbackAndHeaders(t *testing.T) {
 }
 
 func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// LAUNCH_DATE is the public launch day: the first puzzle anyone can see is #1, and until then
+// every public surface shows the pre-launch state.
+func TestLaunchDayIsPuzzleOne(t *testing.T) {
+	e := setup(t, launch.Add(-time.Second), nil) // 23:59:59 UTC the evening before
+	for _, p := range []string{"/api/daily", "/api/today"} {
+		r := e.do("GET", p, "")
+		if r.code != 404 || r.errCode() != "not_launched" {
+			t.Fatalf("%s before launch: %d %s", p, r.code, r.raw)
+		}
+		details, _ := r.body["error"].(map[string]any)["details"].(map[string]any)
+		if details["launch_date"] != "2026-12-05" || details["starts_in_seconds"].(float64) != 1 {
+			t.Fatalf("%s countdown details: %v", p, details)
+		}
+	}
+
+	e.clk.Set(launch) // 00:00:00 UTC on launch day
+	for _, p := range []string{"/api/daily", "/api/today"} {
+		r := e.do("GET", p, "")
+		expect(t, r, 200, p+" on launch day")
+		if r.body["number"].(float64) != 1 || r.body["date"] != "2026-12-05" {
+			t.Fatalf("%s on launch day: number=%v date=%v, want #1 on 2026-12-05", p, r.body["number"], r.body["date"])
+		}
+	}
+	if r := e.do("GET", "/api/daily", ""); r.body["tomorrow"].(map[string]any)["number"].(float64) != 2 {
+		t.Fatalf("tomorrow should be #2: %v", r.body["tomorrow"])
+	}
+}
