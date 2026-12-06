@@ -275,7 +275,7 @@ Contract **version 1** (fields may be added, never renamed or removed without bu
   "title": "Design 1:1 and group chat",
   "topic": "System Design",
   "difficulty": "hard",
-  "playUrl": "https://logicle.example.com/?utm_source=vidya-bodha&utm_medium=widget&utm_campaign=qotd",
+  "playUrl": "https://logicle-app.fly.dev/?utm_source=vidya-bodha&utm_medium=widget&utm_campaign=qotd",
   "resetsAt": "2026-12-08T00:00:00Z"
 }
 ```
@@ -320,7 +320,7 @@ Production is one Fly.io machine in Mumbai (`bom`) running the image, Postgres o
 `.github/workflows/deploy.yml`:
 
 1. **Test**: gofmt, vet, content validation, the Go suite against a Postgres service, web tests and build.
-2. **Build** the image, tagged with the commit SHA, and push it to `registry.fly.io/logicle`.
+2. **Build** the image, tagged with the commit SHA, and push it to `registry.fly.io/logicle-app`.
 3. **Release**: `docker run … logicle release` against the production database, using that same
    image. Migrations are forward-only and advisory-locked; the seed is idempotent, locked, and
    never rewrites a day that has been played. If this step fails, nothing is deployed.
@@ -345,16 +345,17 @@ Pull requests run step 1 plus a Docker build.
 
 ```sh
 fly auth login
-fly apps create logicle                      # or your own name: then change `app` in fly.toml and FLY_APP in the workflow
-fly secrets set -a logicle DATABASE_URL='postgresql://…neon.tech/logicle?sslmode=require' --stage
-fly tokens create deploy -a logicle          # → GitHub secret FLY_API_TOKEN
+fly apps create logicle-app                  # a different name? change `app` in fly.toml and FLY_APP in the workflow
+fly secrets set -a logicle-app DATABASE_URL='postgresql://…neon.tech/logicle?sslmode=require' --stage
+fly tokens create deploy -a logicle-app      # → GitHub secret FLY_API_TOKEN
 ```
 
 Non-secret settings live in `fly.toml` under `[env]`: `APP_URL`, `LAUNCH_DATE`,
 `WIDGET_ALLOWED_ORIGINS`, `CLIENT_IP_HEADER=Fly-Client-IP` and `APP_ENV=prod`. Before the first
 deploy:
 
-- Change `APP_URL` to your real domain.
+- `APP_URL` is `https://logicle-app.fly.dev`, which works as is. Switch it to your own domain
+  once that's set up (step 3).
 - Set `LAUNCH_DATE` to the day the site goes public, so the first puzzle anyone sees is **#1**.
   Deploying earlier is fine: until that date, visitors see a countdown. A date already in the
   past means the first public puzzle is #2 or later.
@@ -380,7 +381,7 @@ fly deploy --ha=false
 
 1. Add the domain to Cloudflare (move its nameservers there).
 2. Ask Fly for a certificate, and add the DNS records it prints (for an apex domain, the A/AAAA
-   records, or a CNAME to `logicle.fly.dev`):
+   records, or a CNAME to `logicle-app.fly.dev`):
    ```sh
    fly certs add logicle.example.com
    fly certs show logicle.example.com           # wait for "Issued"
@@ -404,7 +405,7 @@ fly deploy --ha=false
 
 Rate limiting keeps working behind the proxy. When a request arrives from a Cloudflare IP range
 (as reported by `Fly-Client-IP`), the app keys on `CF-Connecting-IP`. A request that reaches
-`logicle.fly.dev` directly can't forge that header.
+`logicle-app.fly.dev` directly can't forge that header.
 
 The ranges are embedded from `internal/httpapi/cloudflare_ips.txt`. A scheduled workflow
 (`.github/workflows/cloudflare-ips.yml`, Mondays, or run it by hand) compares that file with
@@ -457,8 +458,8 @@ warning is your cue to write more challenges for the weekdays listed.
   earlier `main` commit. That redeploys the image already built for it: no rebuild and no
   release step. From a terminal:
   ```sh
-  fly releases -a logicle                                    # find a good version / image
-  fly deploy -a logicle --image registry.fly.io/logicle:<sha> --ha=false
+  fly releases -a logicle-app                                        # find a good version / image
+  fly deploy -a logicle-app --image registry.fly.io/logicle-app:<sha> --ha=false
   ```
   Check `/healthz`: `version` shows the SHA that's live.
 - **Database schema.** Migrations only go forward, so a rollback never undoes one. Write

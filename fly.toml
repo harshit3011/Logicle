@@ -1,7 +1,7 @@
 # Fly.io: the primary host. GitHub Actions (.github/workflows/deploy.yml) builds the image,
 # runs `logicle release` against the database, then deploys that exact image here.
 # One-time setup is in README → "Deploying".
-app = "logicle"
+app = "logicle-app" # "logicle" was taken on Fly
 primary_region = "bom" # Mumbai
 kill_signal = "SIGTERM"
 kill_timeout = "20s"   # the server drains in-flight requests for up to 15s on SIGTERM
@@ -12,7 +12,8 @@ kill_timeout = "20s"   # the server drains in-flight requests for up to 15s on S
 
 [env]
   APP_ENV = "prod"
-  APP_URL = "https://logicle.example.com"
+  # The Fly hostname until a custom domain is set up (README → Custom domain via Cloudflare).
+  APP_URL = "https://logicle-app.fly.dev"
   # The PUBLIC launch day (UTC): that day's puzzle is #1, and earlier days show a countdown.
   # Set it to the day the site goes live, before the first deploy, and never change it after:
   # every puzzle number, share text and stat is counted from it.

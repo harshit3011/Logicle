@@ -3,7 +3,7 @@
 #   test (Go + Postgres, web)  →  build image  →  logicle release (migrate + seed, prod DB)  →  fly deploy
 #
 # Repo secrets (Settings → Secrets and variables → Actions):
-#   FLY_API_TOKEN      fly tokens create deploy -a logicle
+#   FLY_API_TOKEN      fly tokens create deploy -a logicle-app
 #   PROD_DATABASE_URL  Neon's direct (non-pooled) connection string, sslmode=require
 #
 # Roll back: Actions → "CI / Deploy" → Run workflow → sha = an earlier commit on main. That
@@ -29,8 +29,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  FLY_APP: logicle
-  IMAGE: registry.fly.io/logicle
+  FLY_APP: logicle-app # must match `app` in fly.toml
+  IMAGE: registry.fly.io/logicle-app
 
 jobs:
   api:
