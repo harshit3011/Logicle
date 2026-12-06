@@ -1,28 +1,39 @@
 # Logicle dev tasks. Requires GNU make (Windows: `scoop install make` or `choco install make`).
 
+# Local defaults; override on the command line or in the environment.
+APP_ENV           ?= dev
 DATABASE_URL      ?= postgres://logicle:logicle@localhost:5433/logicle?sslmode=disable
 TEST_DATABASE_URL ?= postgres://logicle:logicle@localhost:5433/logicle_test?sslmode=disable
-export DATABASE_URL
+APP_URL           ?= http://localhost:5173
+LAUNCH_DATE       ?= 2026-12-05
+VERSION           ?= $(shell git rev-parse --short HEAD)
+export APP_ENV DATABASE_URL APP_URL LAUNCH_DATE
 
-.PHONY: dev web db down migrate seed validate test test-db test-web build web-build
+.PHONY: dev db down serve migrate seed release validate test test-db test-web web web-build build image
 
-dev: ## Postgres + API in Docker (API auto-migrates). Then `make seed` once and `make web`.
+dev: ## The production image (web app + API) on :8080 against local Postgres; migrates + seeds first
 	docker compose up --build
 
-db: ## Postgres only, in the background (for running the API with `go run`)
+db: ## Postgres only, in the background
 	docker compose up -d db
 
 down:
 	docker compose down
 
+serve: ## API on :8080 with `go run` (no embedded web app: use `make web` for the frontend)
+	go run ./cmd/logicle serve
+
 migrate: ## Apply migrations to DATABASE_URL
 	go run ./cmd/logicle migrate
 
-seed: ## Validate content + config and upsert into DATABASE_URL (idempotent)
-	go run ./cmd/logicle seed
+seed: ## Validate content + config from disk and upsert into DATABASE_URL (idempotent)
+	go run ./cmd/logicle seed -config config -content content
+
+release: ## migrate + seed, exactly what a deploy runs
+	go run ./cmd/logicle release -config config -content content
 
 validate: ## Validate content + config without a database
-	go run ./cmd/logicle validate
+	go run ./cmd/logicle validate -config config -content content
 
 test: ## Unit tests (DB integration tests skip unless TEST_DATABASE_URL is set)
 	go test ./...
@@ -31,14 +42,17 @@ test-db: export TEST_DATABASE_URL := $(TEST_DATABASE_URL)
 test-db: ## All tests, including integration tests against the logicle_test database
 	go test -count=1 -p 1 ./...  # -p 1: packages share the test DB
 
-build:
-	go build -o bin/logicle ./cmd/logicle
-
-web: ## Frontend dev server on :5173 (proxies /api to :8080)
+web: ## Frontend dev server on :5173 (proxies /api and /og to :8080)
 	cd web && npm install && npm run dev
 
 test-web: ## Frontend unit tests + type-check
 	cd web && npm test && npm run typecheck
 
-web-build:
+web-build: ## Build the frontend into internal/webui/dist
 	cd web && npm ci && npm run build
+
+build: web-build ## Single binary with the web app embedded: bin/logicle
+	go build -tags embedweb -ldflags "-X main.version=$(VERSION)" -o bin/logicle ./cmd/logicle
+
+image: ## Production Docker image
+	docker build --build-arg VERSION=$(VERSION) -t logicle:local .

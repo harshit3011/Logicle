@@ -16,21 +16,33 @@ services:
       timeout: 3s
       retries: 30
 
-  api:
+  # The production image (web app + API in one binary), run in dev mode against the local DB.
+  # Runs `release` (migrate + seed) first, like a deploy does.
+  release:
     build: .
-    command: ["serve"]
-    environment:
+    image: logicle:local
+    command: ["release"]
+    environment: &env
+      APP_ENV: dev
       DATABASE_URL: postgres://logicle:logicle@db:5432/logicle?sslmode=disable
-      PORT: "8080"
-      AUTO_MIGRATE: "true"
+      APP_URL: http://localhost:8080
+      LAUNCH_DATE: 2026-12-05
       LOG_FORMAT: text
-      CORS_ORIGINS: http://localhost:5173
-      # Dev only: pretend it is another day, e.g. LOGICLE_NOW=2026-12-07 make dev
-      LOGICLE_NOW: ${LOGICLE_NOW:-}
-    ports: ["8080:8080"]
+      WIDGET_ALLOWED_ORIGINS: http://localhost:5174
+      # Dev only: pretend it's another day, e.g. DEV_NOW=2026-12-07 docker compose up
+      DEV_NOW: ${DEV_NOW:-}
     depends_on:
       db:
         condition: service_healthy
+
+  app:
+    image: logicle:local
+    command: ["serve"]
+    environment: *env
+    ports: ["8080:8080"]
+    depends_on:
+      release:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

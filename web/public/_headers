@@ -1,9 +1,0 @@
-# Cloudflare Pages headers (Vercel uses vercel.json). Pages serves index.html for unknown paths
-# automatically (SPA mode) because there's no 404.html.
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  X-Frame-Options: DENY

@@ -1,9 +1,12 @@
 // Command logicle is the single Logicle binary:
 //
-//	logicle serve      run the HTTP API
+//	logicle serve      run the web app + API
 //	logicle migrate    apply database migrations
 //	logicle seed       validate content + config and sync them into Postgres (idempotent)
+//	logicle release    migrate, then seed: the deploy-time release step
 //	logicle validate   validate content + config without touching the database
+//
+// All configuration comes from environment variables; see internal/settings.
 package main
 
 import (
@@ -11,52 +14,77 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/harshit3011/logicle/config"
-	"github.com/harshit3011/logicle/internal/clock"
+	contentfiles "github.com/harshit3011/logicle/content"
 	"github.com/harshit3011/logicle/internal/content"
+	"github.com/harshit3011/logicle/internal/daily"
 	"github.com/harshit3011/logicle/internal/httpapi"
+	"github.com/harshit3011/logicle/internal/settings"
 	"github.com/harshit3011/logicle/internal/store"
+	"github.com/harshit3011/logicle/internal/webui"
 	"github.com/harshit3011/logicle/migrations"
 )
 
-const defaultDatabaseURL = "postgres://logicle:logicle@localhost:5433/logicle?sslmode=disable"
+// version is the git SHA, set at build time: -ldflags "-X main.version=<sha>".
+var version = "dev"
 
 func main() {
-	log := newLogger()
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	cmd, args := os.Args[1], os.Args[2:]
-	var err error
+	need := map[string]settings.Need{
+		"serve":    settings.NeedDatabase | settings.NeedApp,
+		"migrate":  settings.NeedDatabase,
+		"seed":     settings.NeedDatabase,
+		"release":  settings.NeedDatabase,
+		"validate": 0,
+	}
 	switch cmd {
-	case "serve":
-		err = runServe(ctx, log)
-	case "migrate":
-		err = runMigrate(ctx, log)
-	case "seed":
-		err = runSeed(ctx, log, args)
-	case "validate":
-		err = runValidate(log, args)
 	case "-h", "--help", "help":
 		usage()
 		return
-	default:
+	}
+	n, ok := need[cmd]
+	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", cmd)
 		usage()
 		os.Exit(2)
+	}
+
+	// Fail fast: every missing or malformed variable is reported before anything starts.
+	s, err := settings.Load(os.Getenv, n)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	log := newLogger(s.LogJSON)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch cmd {
+	case "serve":
+		err = runServe(ctx, log, s)
+	case "migrate":
+		err = runMigrate(ctx, log, s)
+	case "seed":
+		err = runSeed(ctx, log, s, args)
+	case "release":
+		if err = runMigrate(ctx, log, s); err == nil {
+			err = runSeed(ctx, log, s, args)
+		}
+	case "validate":
+		err = runValidate(log, args)
 	}
 	if err != nil {
 		var verrs content.Errors
@@ -70,78 +98,89 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `%s — daily interview prep
+	fmt.Fprintf(os.Stderr, `%s: daily interview prep
 
 usage: logicle <command> [flags]
 
 commands:
-  serve      run the HTTP API (env: PORT, DATABASE_URL, AUTO_MIGRATE, AUTO_SEED,
-             CORS_ORIGINS, CLIENT_IP_HEADER, LOG_FORMAT, LOGICLE_NOW)
+  serve      run the web app + API
   migrate    apply database migrations
   seed       validate content/config and sync into Postgres  [-config dir] [-content dir]
+  release    migrate, then seed (run on every deploy; safe to repeat)
   validate   validate content/config only                    [-config dir] [-content dir]
+
+environment:
+  DATABASE_URL            Postgres URL (serve, migrate, seed, release)
+  APP_URL                 public site URL, e.g. https://logicle.example.com (serve)
+  LAUNCH_DATE             YYYY-MM-DD, UTC; that day is challenge #1 (serve)
+  PORT                    listen port (default 8080)
+  APP_ENV                 prod (default) or dev
+  DEV_NOW                 dev only: pretend it's this date/time (RFC 3339 or YYYY-MM-DD)
+  CLIENT_IP_HEADER        trusted proxy header for client IPs (Fly-Client-IP on Fly)
+  WIDGET_ALLOWED_ORIGINS  comma-separated origins allowed to call GET /api/today
+  LOG_FORMAT              text (default) or json
+
+Content and config are embedded in the binary; -config/-content read from disk instead.
 `, config.App.Name)
 }
 
-func newLogger() *slog.Logger {
+func newLogger(json bool) *slog.Logger {
 	opts := &slog.HandlerOptions{Level: slog.LevelInfo}
 	var h slog.Handler = slog.NewTextHandler(os.Stderr, opts)
-	if os.Getenv("LOG_FORMAT") == "json" {
+	if json {
 		h = slog.NewJSONHandler(os.Stderr, opts)
 	}
 	return slog.New(h).With("app", config.App.Name)
 }
 
-func env(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-func openStore(ctx context.Context) (*store.Store, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+func openStore(ctx context.Context, s settings.Settings) (*store.Store, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second) // Neon may need a moment to wake up
 	defer cancel()
-	return store.Open(ctx, env("DATABASE_URL", defaultDatabaseURL))
+	return store.Open(ctx, s.DatabaseURL)
 }
 
-func runServe(ctx context.Context, log *slog.Logger) error {
-	st, err := openStore(ctx)
+func runServe(ctx context.Context, log *slog.Logger, s settings.Settings) error {
+	st, err := openStore(ctx, s)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	if auto, _ := strconv.ParseBool(os.Getenv("AUTO_MIGRATE")); auto {
-		if _, err := st.Migrate(ctx, migrations.FS, log); err != nil {
-			return err
-		}
+	clk := s.Clock(log)
+	now := clk.Now().UTC()
+	log.Info("starting", "version", version, "env", s.Env, "today", daily.DateOf(now).Format(time.DateOnly),
+		"clock", map[bool]string{true: "real", false: "shifted (DEV_NOW)"}[now.Sub(time.Now()).Abs() < time.Second],
+		"daily_number", daily.Number(s.Launch, now))
+
+	cfg := httpapi.Config{
+		DefaultTrack:    config.App.DefaultTrack,
+		Launch:          s.Launch,
+		ClientIPHeader:  s.ClientIPHeader,
+		WidgetOrigins:   s.WidgetOrigins,
+		LateSubmitGrace: 2 * time.Hour,
+		Brand:           config.App.Name,
+		AppURL:          s.AppURL,
+		HSTS:            s.HTTPS(),
+		Version:         version,
 	}
-	// AUTO_SEED syncs the content baked into the image on boot, so a deploy ships new challenges
-	// without a separate release step. The sync is idempotent and skips unchanged rows.
-	if auto, _ := strconv.ParseBool(os.Getenv("AUTO_SEED")); auto {
-		b, err := loadBundle(nil, "seed")
+	if dist, ok := webui.Dist(); ok {
+		ui, err := webui.New(dist, s.AppURL)
 		if err != nil {
 			return err
 		}
-		report, err := st.Sync(ctx, b, time.Now().UTC())
-		if err != nil {
-			return err
-		}
-		log.Info("seed complete", "report", report.String())
+		cfg.Static, cfg.CSP = ui, ui.CSP()
+	} else {
+		log.Info("no embedded web app (built without -tags embedweb): serving the API only; run the frontend with Vite")
 	}
 
-	clk, err := devClock(log)
-	if err != nil {
-		return err
-	}
 	srv := &http.Server{
-		Addr:              ":" + env("PORT", "8080"),
-		Handler:           httpapi.NewRouter(httpapi.Deps{Log: log, Store: st, Clock: clk, Config: apiConfig()}, nil),
+		Addr:              ":" + s.Port,
+		Handler:           httpapi.NewRouter(httpapi.Deps{Log: log, Store: st, Clock: clk, Config: cfg}, nil),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      20 * time.Second, // above the 10s per-request context deadline
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 << 10,
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -153,50 +192,15 @@ func runServe(ctx context.Context, log *slog.Logger) error {
 		return err
 	case <-ctx.Done():
 	}
+	// Graceful shutdown: stop accepting, let in-flight requests finish (Fly waits kill_timeout).
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
 }
 
-func apiConfig() httpapi.Config {
-	var origins []string
-	for _, o := range strings.Split(env("CORS_ORIGINS", "http://localhost:5173"), ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			origins = append(origins, o)
-		}
-	}
-	return httpapi.Config{
-		DefaultTrack:    config.App.DefaultTrack,
-		Launch:          config.App.Launch(),
-		CORSOrigins:     origins,
-		ClientIPHeader:  os.Getenv("CLIENT_IP_HEADER"),
-		LateSubmitGrace: 2 * time.Hour,
-		Brand:           config.App.Name,
-		SiteURL:         config.App.SiteURL,
-	}
-}
-
-// devClock honours LOGICLE_NOW (RFC 3339 or YYYY-MM-DD) to pretend it's another moment, so you
-// can play any day's daily locally. Time keeps moving forward from there. Never set it in prod.
-func devClock(log *slog.Logger) (clock.Clock, error) {
-	v := os.Getenv("LOGICLE_NOW")
-	if v == "" {
-		return clock.Real{}, nil
-	}
-	t, err := time.Parse(time.RFC3339, v)
-	if err != nil {
-		if t, err = time.Parse(time.DateOnly, v); err != nil {
-			return nil, fmt.Errorf("LOGICLE_NOW: want RFC 3339 or YYYY-MM-DD, got %q", v)
-		}
-		t = t.Add(12 * time.Hour) // midday UTC
-	}
-	log.Warn("LOGICLE_NOW is set: using a shifted clock (dev only)", "now", t.UTC().Format(time.RFC3339))
-	return clock.Offset{D: time.Until(t)}, nil
-}
-
-func runMigrate(ctx context.Context, log *slog.Logger) error {
-	st, err := openStore(ctx)
+func runMigrate(ctx context.Context, log *slog.Logger, s settings.Settings) error {
+	st, err := openStore(ctx, s)
 	if err != nil {
 		return err
 	}
@@ -209,12 +213,20 @@ func runMigrate(ctx context.Context, log *slog.Logger) error {
 	return nil
 }
 
+// loadBundle loads the embedded content and config, or directories given with -config/-content.
 func loadBundle(args []string, name string) (*content.Bundle, error) {
-	fs := flag.NewFlagSet(name, flag.ExitOnError)
-	configDir := fs.String("config", env("CONFIG_DIR", "config"), "directory with topics.yaml, rotation.yaml, schedule.yaml")
-	contentDir := fs.String("content", env("CONTENT_DIR", "content"), "directory with <topic>/*.md challenges")
-	_ = fs.Parse(args)
-	return content.LoadBundle(os.DirFS(*configDir), os.DirFS(*contentDir))
+	fset := flag.NewFlagSet(name, flag.ExitOnError)
+	configDir := fset.String("config", "", "read topics.yaml, rotation.yaml, schedule.yaml from this directory instead of the embedded copy")
+	contentDir := fset.String("content", "", "read <topic>/*.md challenges from this directory instead of the embedded copy")
+	_ = fset.Parse(args)
+	var cfg, cnt fs.FS = config.SeedFS, contentfiles.FS
+	if *configDir != "" {
+		cfg = os.DirFS(*configDir)
+	}
+	if *contentDir != "" {
+		cnt = os.DirFS(*contentDir)
+	}
+	return content.LoadBundle(cfg, cnt)
 }
 
 func runValidate(log *slog.Logger, args []string) error {
@@ -226,18 +238,20 @@ func runValidate(log *slog.Logger, args []string) error {
 	return nil
 }
 
-func runSeed(ctx context.Context, log *slog.Logger, args []string) error {
+func runSeed(ctx context.Context, log *slog.Logger, s settings.Settings, args []string) error {
 	b, err := loadBundle(args, "seed")
 	if err != nil {
 		return err
 	}
 	log.Info("content valid", "summary", b.Summary())
 
-	st, err := openStore(ctx)
+	st, err := openStore(ctx, s)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	// The seed always uses the real date: "has this day been played yet?" must never be
+	// answered with a shifted clock.
 	report, err := st.Sync(ctx, b, time.Now().UTC())
 	if err != nil {
 		return err

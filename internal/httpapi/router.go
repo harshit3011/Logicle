@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,18 +22,29 @@ import (
 	"github.com/harshit3011/logicle/internal/ratelimit"
 	"github.com/harshit3011/logicle/internal/stats"
 	"github.com/harshit3011/logicle/internal/store"
+	"github.com/harshit3011/logicle/internal/webui"
 )
 
 // Config is the API's runtime configuration.
 type Config struct {
 	DefaultTrack   string
 	Launch         time.Time // date of challenge #1 (UTC midnight)
-	CORSOrigins    []string
-	ClientIPHeader string // trusted proxy header for the client IP; "" = use the socket address
+	ClientIPHeader string    // trusted proxy header for the client IP; "" = use the socket address
+	// WidgetOrigins may read GET /api/today cross-origin. Every other route is same-origin only.
+	WidgetOrigins []string
 	// LateSubmitGrace lets a daily started before 00:00 UTC still be submitted for its own day.
 	LateSubmitGrace time.Duration
 	Brand           string // app name drawn on preview images
-	SiteURL         string // public site URL; its host is drawn on preview images
+	AppURL          string // public site URL (no trailing slash): preview images, widget links
+	HSTS            bool   // send Strict-Transport-Security (the site is served over HTTPS)
+	CSP             string // Content-Security-Policy; empty = the default policy
+	// Static serves the embedded web app for every path that isn't /api, /og or /healthz.
+	// nil = API only (tests, and `go run` builds without the embedweb tag).
+	Static http.Handler
+	// Version is the build's git SHA, reported by /healthz so deploys can be verified.
+	Version string
+	// RequestTimeout bounds each /api and /og request's context (default 10s).
+	RequestTimeout time.Duration
 }
 
 // Deps are the API's collaborators.
@@ -50,6 +62,7 @@ type RateLimits struct {
 	Interactions    *ratelimit.Limiter // hint / reveal / answer, per IP
 	ResultsByDevice *ratelimit.Limiter
 	ResultsByIP     *ratelimit.Limiter
+	Widget          *ratelimit.Limiter // GET /api/today, per IP; mostly served by the CDN
 }
 
 // DefaultRateLimits are generous for humans and tight for scripts. A full play is ~10 requests.
@@ -59,6 +72,9 @@ func DefaultRateLimits(c clock.Clock) RateLimits {
 		Interactions:    ratelimit.New(60, 40, c),
 		ResultsByDevice: ratelimit.New(6, 5, c),
 		ResultsByIP:     ratelimit.New(30, 20, c),
+		// Generous: behind a CDN only cache misses reach us, but a shared office or campus NAT
+		// can still put many widget viewers behind one IP.
+		Widget: ratelimit.New(600, 300, c),
 	}
 }
 
@@ -108,38 +124,81 @@ func NewRouter(d Deps, limits *RateLimits) http.Handler {
 	if a.Config.Brand == "" {
 		a.Config.Brand = "Logicle"
 	}
+	if a.Config.CSP == "" {
+		a.Config.CSP = webui.CSP(nil)
+	}
+	if a.Config.RequestTimeout == 0 {
+		a.Config.RequestTimeout = 10 * time.Second
+	}
+	ipHeader := d.Config.ClientIPHeader
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(requestLogger(d.Log))
 	r.Use(recoverer(d.Log))
-	r.Use(cors(d.Config.CORSOrigins))
-	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+	r.Use(securityHeaders(a.Config.CSP, a.Config.HSTS))
+	// gzip text responses (HTML, JS, CSS, JSON, SVG). PNGs are already compressed.
+	r.Use(middleware.Compress(5, "text/html", "text/css", "text/plain", "text/javascript",
+		"application/javascript", "application/json", "image/svg+xml"))
+	notFound := func(w http.ResponseWriter, r *http.Request) {
+		if a.Config.Static != nil && !isAPIPath(r.URL.Path) {
+			a.Config.Static.ServeHTTP(w, r) // the SPA, with index.html for client routes
+			return
+		}
 		writeError(w, http.StatusNotFound, codeNotFound, "no such endpoint")
-	})
+	}
+	r.NotFound(notFound)
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		if a.Config.Static != nil && !isAPIPath(r.URL.Path) {
+			a.Config.Static.ServeHTTP(w, r)
+			return
+		}
 		writeError(w, http.StatusMethodNotAllowed, codeMethod, "method not allowed")
 	})
 
 	r.Get("/healthz", a.health)
-	r.With(limitByIP(a.limits.PerIP, d.Config.ClientIPHeader)).Get("/og/daily.png", a.getDailyImage)
+	r.With(middleware.Timeout(a.Config.RequestTimeout), limitByIP(a.limits.PerIP, ipHeader)).
+		Get("/og/daily.png", a.getDailyImage)
 	r.Route("/api", func(r chi.Router) {
-		r.Use(limitByIP(a.limits.PerIP, d.Config.ClientIPHeader))
-		r.Get("/topics", a.getTopics)
-		r.Get("/daily", a.getDaily)
-		r.Get("/daily/stats", a.getDailyStats)
-		r.Get("/practice", a.getPractice)
-		r.Get("/challenges/{id}", a.getChallenge)
+		r.Use(middleware.Timeout(a.Config.RequestTimeout))
+
+		// Public widget endpoint: the only route with CORS. CORS runs before the limiter so a
+		// 429 is still readable by the widget.
 		r.Group(func(r chi.Router) {
-			r.Use(limitByIP(a.limits.Interactions, d.Config.ClientIPHeader))
-			r.Get("/challenges/{id}/hint/{n}", a.getHint)
-			r.Post("/challenges/{id}/reveal", a.postReveal)
-			r.Post("/challenges/{id}/quiz/{q}/answer", a.postAnswer)
+			r.Use(widgetCORS(a.Config.WidgetOrigins), limitByIP(a.limits.Widget, ipHeader))
+			r.Get("/today", a.getToday)
+			r.Options("/today", func(http.ResponseWriter, *http.Request) {}) // answered by widgetCORS
 		})
-		r.Post("/results", a.postResult)
-		// Seams for later: /auth/github/* (accounts), /challenges/{id}/grade (AI grading).
+
+		r.Group(func(r chi.Router) {
+			r.Use(limitByIP(a.limits.PerIP, ipHeader))
+			r.Get("/topics", a.getTopics)
+			r.Get("/daily", a.getDaily)
+			r.Get("/daily/stats", a.getDailyStats)
+			r.Get("/practice", a.getPractice)
+			r.Get("/challenges/{id}", a.getChallenge)
+			r.Group(func(r chi.Router) {
+				r.Use(limitByIP(a.limits.Interactions, ipHeader))
+				r.Get("/challenges/{id}/hint/{n}", a.getHint)
+				r.Post("/challenges/{id}/reveal", a.postReveal)
+				r.Post("/challenges/{id}/quiz/{q}/answer", a.postAnswer)
+			})
+			r.Post("/results", a.postResult)
+			// Seams for later: /auth/github/* (accounts), /challenges/{id}/grade (AI grading).
+		})
 	})
 	return r
+}
+
+// isAPIPath reports whether path belongs to the API, which never falls back to the SPA: an
+// unknown API path is a JSON 404, not index.html.
+func isAPIPath(path string) bool {
+	for _, p := range []string{"/api", "/og", "/healthz"} {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
@@ -147,10 +206,10 @@ func (a *api) health(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	w.Header().Set(headerCacheControl, cacheNoStore)
 	if err := a.Store.Ping(ctx); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "db unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "db unavailable", "version": a.Config.Version})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": a.Config.Version})
 }
 
 // internalError logs err and writes a generic 500.

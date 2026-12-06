@@ -27,7 +27,7 @@ func (a *api) getDailyImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	untilReset := daily.NextReset(now).Sub(now).Truncate(time.Second)
-	site := siteHost(a.Config.SiteURL)
+	site := siteHost(a.Config.AppURL)
 
 	key := today.Format(time.DateOnly) + "/" + track
 	img, err := a.ogImages.load(key, now, func() ([]byte, error) {

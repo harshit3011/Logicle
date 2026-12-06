@@ -26,9 +26,7 @@ export function TodayPage() {
   const fetchDaily = useCallback(async () => {
     setLoad((l) => (l.status === "ok" ? l : { status: "loading" }));
     try {
-      const daily = await api.daily();
-      // Server clock minus client clock, so countdowns match the real reset even if the device is off.
-      const skewMs = Date.parse(daily.server_time) - Date.now();
+      const { daily, skewMs } = await api.daily();
       setLoad({ status: "ok", daily, skewMs });
     } catch (e) {
       setLoad({ status: "error", error: e instanceof ApiError ? e : new ApiError(0, "unknown", String(e)) });

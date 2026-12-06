@@ -12,7 +12,7 @@ import (
 )
 
 // migrationLockKey is an arbitrary constant for pg_advisory_lock, so two processes
-// (e.g. an API instance with AUTO_MIGRATE and a manual `logicle migrate`) never race.
+// (e.g. two overlapping deploys running `logicle release`) never race.
 const migrationLockKey = 7_401_822_119
 
 // Migrate applies every *.sql file in fsys not yet recorded in schema_migrations,

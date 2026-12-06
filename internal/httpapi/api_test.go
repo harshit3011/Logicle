@@ -68,7 +68,11 @@ func setup(t *testing.T, now time.Time, limits *RateLimits) *env {
 	clk := clock.NewFake(now)
 	h := NewRouter(Deps{
 		Log: log, Store: st, Clock: clk,
-		Config: Config{DefaultTrack: "mix", Launch: launch, CORSOrigins: []string{"https://logicle.example.com"}, LateSubmitGrace: 2 * time.Hour},
+		Config: Config{
+			DefaultTrack: "mix", Launch: launch, LateSubmitGrace: 2 * time.Hour,
+			AppURL:        "https://logicle.example.com",
+			WidgetOrigins: []string{"https://vidya-bodha.com", "https://www.vidya-bodha.com"},
+		},
 	}, limits)
 	return &env{t: t, h: h, clk: clk, bundle: b}
 }
@@ -165,7 +169,7 @@ func TestDailyDesignFlow(t *testing.T) {
 	if tt := tomorrow["topics"].([]any); len(tt) != 1 || tt[0].(map[string]any)["slug"] != "frontend" {
 		t.Fatalf("tomorrow teaser should reflect the override (frontend): %v", tomorrow)
 	}
-	if cc := r.hdr.Get("Cache-Control"); cc != "public, max-age=60, s-maxage=300" {
+	if cc := r.hdr.Get("Cache-Control"); cc != "public, max-age=60, s-maxage=300, stale-while-revalidate=300" {
 		t.Errorf("daily Cache-Control = %q", cc)
 	}
 	// The pick is stable.
@@ -377,14 +381,16 @@ func TestNotLaunchedAndCORS(t *testing.T) {
 	}
 	expect(t, e.do("GET", "/api/practice", ""), 200, "practice works before launch")
 
-	r = e.do("OPTIONS", "/api/results", "", "Origin", "https://logicle.example.com", "Access-Control-Request-Method", "POST")
-	expect(t, r, 204, "preflight")
-	if r.hdr.Get("Access-Control-Allow-Origin") != "https://logicle.example.com" || !strings.Contains(r.hdr.Get("Access-Control-Allow-Methods"), "POST") {
-		t.Fatalf("preflight headers: %v", r.hdr)
+	// The app is same-origin: no route but /api/today answers CORS, not even for widget origins.
+	r = e.do("OPTIONS", "/api/results", "", "Origin", "https://www.vidya-bodha.com", "Access-Control-Request-Method", "POST")
+	if r.code == 204 || r.hdr.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("preflight on /api/results must not be answered: %d %v", r.code, r.hdr)
 	}
-	r = e.do("GET", "/api/topics", "", "Origin", "https://evil.example")
-	if r.hdr.Get("Access-Control-Allow-Origin") != "" {
-		t.Fatal("disallowed origin got CORS headers")
+	for _, path := range []string{"/api/topics", "/api/practice", "/healthz"} {
+		r = e.do("GET", path, "", "Origin", "https://www.vidya-bodha.com")
+		if r.hdr.Get("Access-Control-Allow-Origin") != "" || slices.Contains(r.hdr.Values("Vary"), "Origin") {
+			t.Fatalf("%s must not send CORS headers or Vary: Origin: %v", path, r.hdr)
+		}
 	}
 }
 
@@ -423,6 +429,22 @@ func TestClientIP(t *testing.T) {
 	r.Header.Set("Fly-Client-IP", "garbage")
 	if got := clientIP(r, "Fly-Client-IP"); got != "10.0.0.1" {
 		t.Errorf("invalid header value should fall back to socket, got %s", got)
+	}
+
+	// Behind Cloudflare the peer is a Cloudflare edge; CF-Connecting-IP names the visitor.
+	r.Header.Set("CF-Connecting-IP", "198.51.100.77")
+	r.Header.Set("Fly-Client-IP", "172.70.1.2") // in 172.64.0.0/13
+	if got := clientIP(r, "Fly-Client-IP"); got != "198.51.100.77" {
+		t.Errorf("via Cloudflare: want CF-Connecting-IP, got %s", got)
+	}
+	r.Header.Set("Fly-Client-IP", "2606:4700::1")
+	if got := clientIP(r, "Fly-Client-IP"); got != "198.51.100.77" {
+		t.Errorf("via Cloudflare (IPv6): want CF-Connecting-IP, got %s", got)
+	}
+	// Someone hitting the origin directly can't forge it.
+	r.Header.Set("Fly-Client-IP", "203.0.113.50")
+	if got := clientIP(r, "Fly-Client-IP"); got != "203.0.113.50" {
+		t.Errorf("forged CF-Connecting-IP from a non-Cloudflare peer must be ignored, got %s", got)
 	}
 }
 

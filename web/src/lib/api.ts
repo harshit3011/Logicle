@@ -121,12 +121,19 @@ export class ApiError extends Error {
   }
 }
 
-const BASE: string = import.meta.env.VITE_API_URL ?? "";
-
+// Same origin: the Go binary serves both this app and the API (Vite proxies /api in dev).
 async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  return (await requestWithHeaders<T>(method, path, body)).data;
+}
+
+async function requestWithHeaders<T>(
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<{ data: T; headers: Headers }> {
   let res: Response;
   try {
-    res = await fetch(BASE + path, {
+    res = await fetch(path, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -139,7 +146,22 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
     const e = data?.error;
     throw new ApiError(res.status, e?.code ?? "unknown", e?.message ?? `Request failed (${res.status})`, e?.fields, e?.details);
   }
-  return data as T;
+  return { data: data as T, headers: res.headers };
+}
+
+/**
+ * Server clock minus client clock, in ms, so countdowns hit the real reset even if the device
+ * clock is off. Uses the HTTP Date header plus Age (time spent in a CDN or browser cache), which
+ * stay correct for cached and revalidated responses; the body's server_time is only a fallback.
+ */
+export function clockSkewMs(headers: Headers, serverTime: string, now = Date.now()): number {
+  const date = Date.parse(headers.get("Date") ?? "");
+  if (!Number.isNaN(date)) {
+    const age = Number(headers.get("Age") ?? 0);
+    return date + (Number.isFinite(age) ? age * 1000 : 0) - now;
+  }
+  const t = Date.parse(serverTime);
+  return Number.isNaN(t) ? 0 : t - now;
 }
 
 const enc = encodeURIComponent;
@@ -152,7 +174,10 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export const api = {
-  daily: () => request<Daily>("GET", "/api/daily"),
+  daily: async (): Promise<{ daily: Daily; skewMs: number }> => {
+    const { data, headers } = await requestWithHeaders<Daily>("GET", "/api/daily");
+    return { daily: data, skewMs: clockSkewMs(headers, data.server_time) };
+  },
   dailyStats: (p: { date?: string; score?: number; time?: number } = {}) =>
     request<DailyStats>("GET", `/api/daily/stats${query(p)}`),
   practice: (f: PracticeFilters = {}) =>

@@ -1,7 +1,10 @@
 .git
-web
-node_modules
+.github
 **/node_modules
+internal/webui/dist
+web/dist
+bin
+.env
+.env.*
 *.md
 !content/**/*.md
-bin

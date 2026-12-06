@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/harshit3011/logicle/internal/daily"
 )
 
 const maxBodyBytes = 16 << 10
@@ -45,7 +49,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // URLs like playUrl keep a literal "&"; responses are never inlined into HTML
+	_ = enc.Encode(v)
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {
@@ -106,6 +112,51 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bool
 func publicCache(w http.ResponseWriter, maxAge, sMaxAge time.Duration) {
 	w.Header().Set(headerCacheControl, fmt.Sprintf("public, max-age=%d, s-maxage=%d",
 		int(maxAge.Seconds()), int(sMaxAge.Seconds())))
+}
+
+// dayCache is publicCache for responses that change at the daily reset (/api/daily,
+// /api/today). Every lifetime is capped so no cache, browser or CDN, can serve the response
+// past 00:00 UTC: max-age and s-maxage are capped at the time left, and stale-while-revalidate
+// gets only what's left after s-maxage (s-maxage + swr ≤ time left; omitted when nothing is).
+func dayCache(w http.ResponseWriter, now time.Time, maxAge, sMaxAge, swr time.Duration) {
+	left := daily.NextReset(now).Sub(now).Truncate(time.Second)
+	maxAge, sMaxAge = min(maxAge, left), min(sMaxAge, left)
+	cc := fmt.Sprintf("public, max-age=%d, s-maxage=%d", int(maxAge.Seconds()), int(sMaxAge.Seconds()))
+	if swr = min(swr, left-sMaxAge); swr >= time.Second {
+		cc += fmt.Sprintf(", stale-while-revalidate=%d", int(swr.Seconds()))
+	}
+	w.Header().Set(headerCacheControl, cc)
+}
+
+// writeJSONETag writes v (status 200) with a weak ETag computed from etagOf, and answers a
+// matching If-None-Match with 304. etagOf is v minus fields that change on every request but
+// don't change the meaning (server_time), so revalidation can actually hit.
+func writeJSONETag(w http.ResponseWriter, r *http.Request, v, etagOf any) {
+	src, err := json.Marshal(etagOf)
+	if err != nil {
+		writeJSON(w, http.StatusOK, v)
+		return
+	}
+	sum := sha256.Sum256(src)
+	etag := `W/"` + hex.EncodeToString(sum[:12]) + `"`
+	w.Header().Set("ETag", etag)
+	if etagMatch(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// etagMatch implements the weak comparison If-None-Match uses.
+func etagMatch(header, etag string) bool {
+	weak := strings.TrimPrefix(etag, "W/")
+	for c := range strings.SplitSeq(header, ",") {
+		c = strings.TrimSpace(c)
+		if c == "*" || strings.TrimPrefix(c, "W/") == weak {
+			return true
+		}
+	}
+	return false
 }
 
 // ttlCache is a tiny expiring map for hot, small datasets (topics, challenges, today's pick,

@@ -8,6 +8,7 @@ coverage.out
 # Node / web
 node_modules/
 web/dist/
+internal/webui/dist/
 *.local
 
 # Env & editors

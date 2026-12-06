@@ -3,6 +3,7 @@ import { streaks } from "./history";
 import { shareGrid, shareText, xIntentUrl } from "./share";
 import { addDays, formatCountdown, formatDuration } from "./time";
 import { APP_NAME, SITE_URL } from "./brand";
+import { clockSkewMs } from "./api";
 
 const db = { slug: "databases", name: "Databases", emoji: "🗄️", color: "#bf8700" };
 const net = { slug: "networking", name: "Networking", emoji: "🌐", color: "#1a7f37" };
@@ -67,5 +68,21 @@ describe("time", () => {
   it("adds days in UTC", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+  });
+});
+
+describe("clockSkewMs", () => {
+  const now = Date.parse("2026-12-07T10:00:00Z");
+  it("uses Date plus Age, so CDN-cached responses stay correct", () => {
+    const h = new Headers({ Date: "Mon, 07 Dec 2026 09:57:00 GMT", Age: "180" });
+    expect(clockSkewMs(h, "2026-12-07T09:57:00Z", now)).toBe(0);
+  });
+  it("reports a device clock that runs behind", () => {
+    const h = new Headers({ Date: "Mon, 07 Dec 2026 10:02:00 GMT" });
+    expect(clockSkewMs(h, "", now)).toBe(120_000);
+  });
+  it("falls back to server_time without a Date header", () => {
+    expect(clockSkewMs(new Headers(), "2026-12-07T10:00:05Z", now)).toBe(5_000);
+    expect(clockSkewMs(new Headers(), "garbage", now)).toBe(0);
   });
 });

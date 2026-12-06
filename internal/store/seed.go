@@ -12,6 +12,9 @@ import (
 	"github.com/harshit3011/logicle/internal/content"
 )
 
+// seedLockKey is the pg_advisory_xact_lock key for Sync (distinct from migrationLockKey).
+const seedLockKey = 7_401_822_120
+
 // SyncReport summarizes what a seed run changed.
 type SyncReport struct {
 	Topics              int
@@ -55,6 +58,11 @@ func keptSuffix(kept []string) string {
 func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (SyncReport, error) {
 	var r SyncReport
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		// Serialise concurrent seeds (two overlapping deploys). Transaction-scoped: released on
+		// commit or rollback, so a crashed release can't leave it held.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, seedLockKey); err != nil {
+			return fmt.Errorf("acquire seed lock: %w", err)
+		}
 		for i, t := range b.Topics {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO topics (slug, name, emoji, color, sort_order)

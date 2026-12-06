@@ -1,0 +1,168 @@
+# CI on every push and pull request; deploy to Fly.io on push to main.
+#
+#   test (Go + Postgres, web)  →  build image  →  logicle release (migrate + seed, prod DB)  →  fly deploy
+#
+# Repo secrets (Settings → Secrets and variables → Actions):
+#   FLY_API_TOKEN      fly tokens create deploy -a logicle
+#   PROD_DATABASE_URL  Neon's direct (non-pooled) connection string, sslmode=require
+#
+# Roll back: Actions → "CI / Deploy" → Run workflow → sha = an earlier commit on main. That
+# redeploys the image built for that commit (no rebuild, no release step).
+name: CI / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Roll back: full git SHA of an earlier main commit to redeploy (leave empty to deploy the current commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FLY_APP: logicle
+  IMAGE: registry.fly.io/logicle
+
+jobs:
+  api:
+    if: ${{ !inputs.sha }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: logicle
+          POSTGRES_PASSWORD: logicle
+          POSTGRES_DB: logicle_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U logicle" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://logicle:logicle@localhost:5432/logicle_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - name: Validate content
+        run: go run ./cmd/logicle validate
+      - name: Test (with Postgres)
+        run: go test -count=1 -p 1 ./...
+
+  web:
+    if: ${{ !inputs.sha }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build # includes tsc --noEmit
+
+  # Pull requests: make sure the production image still builds (nothing is pushed).
+  image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: [api, web]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.sha
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false # never interrupt a release halfway
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          test -n "$FLY_API_TOKEN" || { echo "::error::FLY_API_TOKEN secret is not set"; exit 1; }
+          test -n "$PROD_DATABASE_URL" || { echo "::error::PROD_DATABASE_URL secret is not set"; exit 1; }
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Log in to the Fly registry
+        run: flyctl auth docker
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          build-args: VERSION=${{ env.TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Same image, same binary, same embedded content as what's about to serve traffic.
+      # Safe to repeat: migrations are forward-only and locked; the seed is idempotent and never
+      # rewrites a day that has been played. If this fails, nothing is deployed.
+      - name: Release (migrate + seed)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: docker run --rm -e DATABASE_URL -e LOG_FORMAT=text "$IMAGE:$TAG" release
+
+      - name: Deploy to Fly
+        run: flyctl deploy --app "$FLY_APP" --image "$IMAGE:$TAG" --ha=false --wait-timeout 300
+
+      - name: Smoke test
+        run: ./.github/scripts/smoke.sh "https://$FLY_APP.fly.dev" "$TAG"
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.sha
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      TAG: ${{ inputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check input
+        run: |
+          [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character commit SHA"; exit 1; }
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Check the image exists
+        run: |
+          flyctl auth docker
+          docker manifest inspect "$IMAGE:$TAG" > /dev/null || {
+            echo "::error::No image for $TAG. Only commits deployed by this workflow can be rolled back to."; exit 1; }
+      # No release step: migrations are forward-only and older code must run on the newer schema
+      # (see README → Rolling back). Content stays as is; revert the content commit to change it.
+      - name: Deploy to Fly
+        run: flyctl deploy --app "$FLY_APP" --image "$IMAGE:$TAG" --ha=false --wait-timeout 300
+      - name: Smoke test
+        run: ./.github/scripts/smoke.sh "https://$FLY_APP.fly.dev" "$TAG"

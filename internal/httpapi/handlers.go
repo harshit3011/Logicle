@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -121,18 +122,22 @@ func (a *api) getDaily(w http.ResponseWriter, r *http.Request) {
 	}
 
 	reset := daily.NextReset(now)
-	untilReset := reset.Sub(now).Truncate(time.Second)
-	// Never let any cache serve today's challenge past the reset.
-	publicCache(w, min(time.Minute, untilReset), min(5*time.Minute, untilReset))
-	writeJSON(w, http.StatusOK, map[string]any{
-		"number":      daily.Number(a.Config.Launch, today),
-		"date":        today.Format(time.DateOnly),
-		"track":       track,
-		"resets_at":   reset.Format(time.RFC3339),
-		"server_time": now.Format(time.RFC3339), // lets clients correct clock skew in countdowns
-		"challenge":   game.PublicView(c.Challenge, topic),
-		"tomorrow":    next,
-	})
+	body := map[string]any{
+		"number":    daily.Number(a.Config.Launch, today),
+		"date":      today.Format(time.DateOnly),
+		"track":     track,
+		"resets_at": reset.Format(time.RFC3339),
+		"challenge": game.PublicView(c.Challenge, topic),
+		"tomorrow":  next,
+	}
+	etagOf := maps.Clone(body)
+	// server_time is kept for older clients; the web app now derives clock skew from the Date and
+	// Age headers, which stay correct through CDN hits and 304 revalidations.
+	body["server_time"] = now.Format(time.RFC3339)
+
+	// CDN-friendly, and never served past the reset by any cache.
+	dayCache(w, now, time.Minute, 5*time.Minute, 5*time.Minute)
+	writeJSONETag(w, r, body, etagOf)
 }
 
 // GET /api/challenges/{id}
