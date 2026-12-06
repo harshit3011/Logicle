@@ -2,7 +2,7 @@
 # runs `logicle release` against the database, then deploys that exact image here.
 # One-time setup is in README → "Deploying".
 app = "logicle-app" # "logicle" was taken on Fly
-primary_region = "bom" # Mumbai
+primary_region = "sin" # Singapore (bom/Mumbai is deprecated on Fly and can't provision new machines)
 kill_signal = "SIGTERM"
 kill_timeout = "20s"   # the server drains in-flight requests for up to 15s on SIGTERM
 

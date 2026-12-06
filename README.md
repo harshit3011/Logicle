@@ -45,7 +45,7 @@ flowchart LR
 
   CF["Cloudflare<br/>DNS · TLS · CDN cache"]
 
-  subgraph Fly["Fly.io (bom): one binary"]
+  subgraph Fly["Fly.io (sin): one binary"]
     Web["web app<br/>embedded dist/ · SPA fallback"]
     Router["chi router<br/>security headers · gzip<br/>rate limits · timeouts"]
     Daily["daily resolver<br/>rotation → deterministic pick"]
@@ -315,7 +315,7 @@ the health check, not on the first request.
 
 ## Deploying
 
-Production is one Fly.io machine in Mumbai (`bom`) running the image, Postgres on **Neon**, and
+Production is one Fly.io machine in Singapore (`sin`) running the image, Postgres on **Neon**, and
 **Cloudflare** in front for DNS, TLS and caching. Every push to `main` runs
 `.github/workflows/deploy.yml`:
 
