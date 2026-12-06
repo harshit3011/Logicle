@@ -271,7 +271,7 @@ Contract **version 1** (fields may be added, never renamed or removed without bu
   "version": 1,
   "id": "system-design-004",
   "date": "2026-12-07",
-  "number": 3,
+  "number": 1,
   "title": "Design 1:1 and group chat",
   "topic": "System Design",
   "difficulty": "hard",
@@ -423,7 +423,7 @@ the runway is below `-warn-days` (default 14). Before launch it counts from `LAU
 
 ```sh
 make runway                                            # local database
-DATABASE_URL='postgresql://logicle_readonly:…' LAUNCH_DATE=2026-12-05 \
+DATABASE_URL='postgresql://logicle_readonly:…' LAUNCH_DATE=2026-12-07 \
   go run ./cmd/logicle runway -warn-days 14 -format markdown
 ```
 

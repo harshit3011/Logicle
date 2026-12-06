@@ -23,7 +23,7 @@ services:
       - key: APP_URL
         value: https://logicle.example.com
       - key: LAUNCH_DATE # public launch day (UTC) = puzzle #1; never change after launch
-        value: "2026-12-05"
+        value: "2026-12-07"
       - key: LOG_FORMAT
         value: json
       - key: CLIENT_IP_HEADER
