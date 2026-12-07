@@ -12,7 +12,7 @@ import type { HeatCell } from "../../lib/profile";
 import { averageRatio, heatmap, profileToday, recentPlays, scoreRatio, topicStats } from "../../lib/profile";
 import { formatDuration, shortDate, utcToday } from "../../lib/time";
 
-const pctText = (r: number | null) => (r === null ? "—" : `${Math.round(r * 100)}%`);
+const pctText = (r: number | null) => (r === null ? "-" : `${Math.round(r * 100)}%`);
 
 export function ProfilePage() {
   usePageTitle("Profile");
@@ -45,7 +45,7 @@ export function ProfilePage() {
     <div className="space-y-8">
       <header>
         <h1 className="text-[22px] font-semibold sm:text-[26px]">Your profile</h1>
-        <p className="mt-1 text-sm text-muted">Stored only in this browser — no account needed.</p>
+        <p className="mt-1 text-sm text-muted">Stored only in this browser. No account needed.</p>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

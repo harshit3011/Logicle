@@ -1,4 +1,4 @@
-// localStorage that never throws (private mode, quota, disabled storage) — the game must still work.
+// localStorage that never throws (private mode, quota, disabled storage): the game must still work.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const PREFIX = "logicle:";
@@ -43,7 +43,7 @@ export function usePersistentState<T>(key: string, initial: () => T): [T, (updat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   // Compute and persist eagerly (not inside a React updater): if the component unmounts in the
-  // same render — e.g. the parent swaps views when a game finishes — the write still lands.
+  // same render (e.g. the parent swaps views when a game finishes), the write still lands.
   const set = useCallback((update: T | ((prev: T) => T)) => {
     const next = typeof update === "function" ? (update as (p: T) => T)(stateRef.current) : update;
     stateRef.current = next;

@@ -11,6 +11,6 @@ export const SITE_URL: string = typeof window === "undefined" ? "" : window.loca
 /** Sets the tab title for a page: "Practice · Logicle"; no argument gives the default title. */
 export function usePageTitle(page?: string): void {
   useEffect(() => {
-    document.title = page ? `${page} · ${APP_NAME}` : `${APP_NAME} — daily interview prep`;
+    document.title = page ? `${page} · ${APP_NAME}` : `${APP_NAME}: daily interview prep`;
   }, [page]);
 }

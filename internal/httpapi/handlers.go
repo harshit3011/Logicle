@@ -423,8 +423,8 @@ func (a *api) postResult(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
-// dailyDateFor returns which daily date a submission counts for: today, or — within the grace
-// window just after the reset — yesterday, for players who started before midnight.
+// dailyDateFor returns which daily date a submission counts for: today, or (within the grace
+// window just after the reset) yesterday, for players who started before midnight.
 func (a *api) dailyDateFor(w http.ResponseWriter, r *http.Request, challengeID, track string, now time.Time) (time.Time, bool) {
 	today := daily.DateOf(now)
 	candidates := []time.Time{today}

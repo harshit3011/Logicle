@@ -56,7 +56,7 @@ func keptSuffix(kept []string) string {
 //   - daily_schedule: manual overrides upserted (replacing an auto pick for that date);
 //     manual rows for today or later that were removed from config are deleted so the
 //     date falls back to the rotation. Past rows are history and are kept, and an override
-//     for a past date — or for today once anyone has played it — is ignored (and reported)
+//     for a past date (or for today once anyone has played it) is ignored (and reported)
 //     rather than rewriting a daily people already played.
 func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (SyncReport, error) {
 	var r SyncReport

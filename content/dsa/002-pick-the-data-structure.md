@@ -16,7 +16,7 @@ questions:
       Keep the k best seen so far in a min-heap. Each new item is compared against the smallest of
       them (the root) and replaces it if bigger, at O(log k) per item. A max-heap of everything needs
       O(n) memory.
-  - prompt: Autocomplete — you need to quickly find all dictionary words that start with a given prefix.
+  - prompt: Autocomplete. You need to quickly find all dictionary words that start with a given prefix.
     kind: mcq
     options: ["A trie", "A hash set", "A min-heap", "A stack"]
     answer: "A trie"

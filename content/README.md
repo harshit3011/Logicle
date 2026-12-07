@@ -29,7 +29,7 @@ Unknown keys are rejected (so a typo like `keypoints:` can't silently drop data)
 
 ## design
 
-- `hints`: exactly 3, revealed one at a time — order them from gentle to specific.
+- `hints`: exactly 3, revealed one at a time; order them from gentle to specific.
 - `key_points`: 5–6 short, checkable statements (≤ 160 chars). Players tick the ones they covered.
 - Body: the prompt (requirements/constraints), then exactly one `## Reference answer` heading;
   everything after it is the spoiler, served only by the reveal endpoint.
@@ -37,8 +37,8 @@ Unknown keys are rejected (so a typo like `keypoints:` can't silently drop data)
 ## quiz
 
 - `questions`: exactly 5, each `{ prompt, kind, options, answer, explanation }`.
-- `kind: mcq` — 2–6 unique `options`; `answer` must equal one option exactly.
-- `kind: short` — no options; `answer` is compared case-insensitively ignoring whitespace.
+- `kind: mcq`: 2–6 unique `options`; `answer` must equal one option exactly.
+- `kind: short`: no options; `answer` is compared case-insensitively ignoring whitespace.
   Optional `accept: [...]` lists alternative spellings.
 - Body is an optional intro. No reference-answer section.
 

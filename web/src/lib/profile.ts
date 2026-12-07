@@ -105,7 +105,7 @@ export function profileToday(clientToday: string, records: PlayRecord[]): string
   return records.reduce((max, r) => (r.date > max ? r.date : max), clientToday);
 }
 
-/** Distinct challenge ids, most recently played first — used to avoid repeats in practice. */
+/** Distinct challenge ids, most recently played first, used to avoid repeats in practice. */
 export function recentChallengeIds(records: PlayRecord[], limit: number): string[] {
   const out: string[] = [];
   for (const r of recentPlays(records, records.length)) {

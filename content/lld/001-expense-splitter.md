@@ -8,7 +8,7 @@ level: mid
 tags: [strategy-pattern, money, oop, ledger]
 estimated_minutes: 25
 hints:
-  - Model "how an expense is split" as an interface that, given a total and participants, returns each person's share. Where should validation live — e.g. percentages summing to 100?
+  - Model "how an expense is split" as an interface that, given a total and participants, returns each person's share. Where should validation live (e.g. percentages summing to 100)?
   - Floating point and money don't mix. How do you split 100.00 three ways so the shares still add up to exactly 100.00?
   - Balances can be recomputed from all expenses or kept as a running ledger. For "simplify debts", think about each person's single net balance.
 key_points:

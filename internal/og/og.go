@@ -1,6 +1,6 @@
 // Package og renders the 1200×630 social preview image for the daily challenge.
 //
-// It draws with the brand fonts (Inter, JetBrains Mono — SIL OFL) and Twemoji topic icons
+// It draws with the brand fonts (Inter, JetBrains Mono; SIL OFL) and Twemoji topic icons
 // (CC-BY 4.0), all embedded, so the binary needs no system fonts or network at runtime.
 // The card shows only what the daily page itself shows before playing: no answers.
 package og

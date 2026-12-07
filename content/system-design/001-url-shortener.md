@@ -8,7 +8,7 @@ level: mid
 tags: [hashing, caching, key-value, estimation]
 estimated_minutes: 25
 hints:
-  - Start with back-of-envelope numbers — writes/sec, reads/sec and total storage over 5 years. They decide whether one database is enough.
+  - Start with back-of-envelope numbers (writes/sec, reads/sec and total storage over 5 years). They decide whether one database is enough.
   - How will you mint unique short codes without coordinating on every write? Compare hashing the URL, a single global counter, and pre-allocated ID ranges.
   - A redirect is a read-heavy, highly cacheable key → value lookup. Where can you serve it from, and does click analytics really need to be on that path?
 key_points:

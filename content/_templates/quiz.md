@@ -10,12 +10,12 @@ tags: [tcp]
 estimated_minutes: 3
 # practice_only: true         # optional: never a daily, always in practice (early-days content)
 questions:                    # exactly 5
-  - prompt: Multiple choice — answer must match one option exactly.
+  - prompt: Multiple choice. The answer must match one option exactly.
     kind: mcq
     options: ["Option A", "Option B", "Option C", "Option D"]
     answer: "Option A"
     explanation: Why A is right (and why the tempting wrong answer is wrong).
-  - prompt: Short answer — matched case-insensitively, ignoring whitespace.
+  - prompt: Short answer, matched case-insensitively, ignoring whitespace.
     kind: short
     answer: "443"
     accept: ["port 443"]      # optional extra accepted spellings

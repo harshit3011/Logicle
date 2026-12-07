@@ -92,7 +92,7 @@ func better(s1, t1, s2, t2 int) bool {
 }
 
 // BetterThan returns the percentage (0-100, one decimal) of plays that the given result
-// strictly beats — lower score, or same score with a slower time. ok is false with no plays.
+// strictly beats: lower score, or same score with a slower time. ok is false with no plays.
 func (s Summary) BetterThan(score, timeSeconds int) (pct float64, ok bool) {
 	if s.Plays == 0 {
 		return 0, false

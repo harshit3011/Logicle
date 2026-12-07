@@ -15,7 +15,7 @@ import { elapsedSeconds, errorMessage, gameKey, isAlreadyPlayed } from "../game/
 
 interface DesignState {
   phase: "intro" | "playing" | "review" | "done";
-  startedAt?: number; // epoch ms — persisted, so the timer survives refresh
+  startedAt?: number; // epoch ms, persisted so the timer survives refresh
   timeSeconds?: number; // frozen at Push
   hints: string[];
   notes: string;
@@ -90,7 +90,7 @@ export function DesignGame(props: GameProps & { streak?: number }) {
         setBusy(null);
         return;
       }
-      note = "This device already submitted today's daily — showing your local result.";
+      note = "This device already submitted today's daily, so this is your local result.";
     }
     saveRecord(base);
     set((p) => ({ ...p, phase: "done", record: base, note }));
@@ -200,7 +200,7 @@ export function DesignGame(props: GameProps & { streak?: number }) {
             </ul>
             {s.phase === "review" && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3">
-                <span className="text-sm text-muted">Be honest — it's your streak.</span>
+                <span className="text-sm text-muted">Be honest: it's your streak.</span>
                 <Button variant="primary" onClick={submit} disabled={busy !== null}>
                   {busy === "submit" && <Spinner />} Submit score
                 </Button>

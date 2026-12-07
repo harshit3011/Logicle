@@ -10,9 +10,9 @@ tags: [caching, storage]
 estimated_minutes: 20
 # practice_only: true         # optional: never a daily, always in practice (early-days content)
 hints:                        # exactly 3, revealed one at a time, gentle → specific
-  - First nudge — where to start.
-  - Second nudge — the key trade-off.
-  - Third nudge — nearly the answer.
+  - First nudge, where to start.
+  - Second nudge, the key trade-off.
+  - Third nudge, nearly the answer.
 key_points:                   # 5-6 short, checkable statements (max 160 chars each)
   - The player covered this.
   - And this.

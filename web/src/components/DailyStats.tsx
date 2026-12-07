@@ -61,7 +61,7 @@ export function DailyStats({ record }: { record: PlayRecord }) {
 function StatsBody({ data, record }: { data: Stats; record: PlayRecord }) {
   const { stats, percentile } = data;
   if (stats.plays === 0) {
-    return <p className="text-sm text-muted">You're one of the first to finish — check back later to see how you compare.</p>;
+    return <p className="text-sm text-muted">You're one of the first to finish. Check back later to see how you compare.</p>;
   }
   const rows = [...stats.score_distribution].reverse(); // best score on top
   const peak = Math.max(1, ...rows.map((b) => b.count));

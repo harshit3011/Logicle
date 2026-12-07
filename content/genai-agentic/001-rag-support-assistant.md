@@ -9,10 +9,10 @@ tags: [rag, embeddings, retrieval, evaluation, security]
 estimated_minutes: 25
 hints:
   - Walk the ingestion pipeline. How does a Confluence page become retrievable chunks, and how do you keep them fresh when pages are edited or deleted?
-  - Where do you enforce document permissions — before retrieval, after retrieval, or by telling the model in the prompt? Which of those is actually safe?
+  - Where do you enforce document permissions? Before retrieval, after retrieval, or by telling the model in the prompt? Which of those is actually safe?
   - How would you know whether a change to chunking, retrieval or the prompt made answers better or worse?
 key_points:
-  - Ingests incrementally — parse, structure-aware chunking with overlap, embed, store with metadata; handles edits and deletes
+  - Ingests incrementally (parse, structure-aware chunking with overlap, embed, store with metadata); handles edits and deletes
   - Uses hybrid retrieval (vectors + keyword/BM25) followed by a reranker
   - Enforces ACLs as a retrieval-time filter on per-chunk permission metadata, never via the prompt
   - Grounds answers in retrieved chunks with citations, and abstains when retrieval confidence is low

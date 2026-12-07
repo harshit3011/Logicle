@@ -10,7 +10,7 @@ estimated_minutes: 3
 questions:
   - prompt: Which anomaly can still happen under READ COMMITTED isolation?
     kind: mcq
-    options: ["Non-repeatable reads", "Dirty reads", "Dirty writes", "None — it's fully isolated"]
+    options: ["Non-repeatable reads", "Dirty reads", "Dirty writes", "None, it's fully isolated"]
     answer: "Non-repeatable reads"
     explanation: >-
       READ COMMITTED only guarantees you never see uncommitted data. Reading the same row twice in one
@@ -26,7 +26,7 @@ questions:
     answer: "WHERE city = 'Pune'"
     explanation: >-
       A composite B-tree is sorted by country first, then city, so you can only seek on a leftmost
-      prefix. Filtering on city alone means scanning. (Some engines — MySQL 8, Postgres 18 — can
+      prefix. Filtering on city alone means scanning. (Some engines, such as MySQL 8 and Postgres 18, can
       "skip scan" when the leading column has few distinct values, but don't rely on it.)
   - prompt: In Postgres, what process reclaims space from dead row versions left behind by MVCC?
     kind: short

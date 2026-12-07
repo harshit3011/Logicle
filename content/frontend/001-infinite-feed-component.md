@@ -8,7 +8,7 @@ level: mid
 tags: [performance, virtualization, accessibility, react]
 estimated_minutes: 25
 hints:
-  - What triggers loading the next page — scroll events or something cheaper? How do you avoid duplicate or out-of-order page requests?
+  - What triggers loading the next page, scroll events or something cheaper? How do you avoid duplicate or out-of-order page requests?
   - With 10,000 items loaded, what happens to the DOM? How do you render only what's visible when items have different heights?
   - Late-loading images and new posts arriving at the top can both move content under the reader. How do you keep their position stable?
 key_points:

@@ -69,7 +69,7 @@ func TestShuffledOptionsDeterministicPermutation(t *testing.T) {
 		}
 	}
 	if first > 25 {
-		t.Errorf("answer stayed first in %d/40 questions — shuffle looks broken", first)
+		t.Errorf("answer stayed first in %d/40 questions; shuffle looks broken", first)
 	}
 }
 

@@ -9,7 +9,7 @@ tags: [state-pattern, oop, state-machine]
 estimated_minutes: 20
 hints:
   - List the machine's states and which actions are valid in each. Is one big switch statement the cleanest way to encode that?
-  - With a limited supply of coins in the machine, when can you fail to make change — and what must you check before taking the customer's money for good?
+  - With a limited supply of coins in the machine, when can you fail to make change, and what must you check before taking the customer's money for good?
   - Keep inventory (products, coins) separate from the state-machine logic so each part can be tested alone.
 key_points:
   - Uses the State pattern (Idle, HasMoney, Dispensing, ...) with explicit transitions instead of scattered conditionals

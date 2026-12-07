@@ -10,7 +10,7 @@ estimated_minutes: 30
 hints:
   - Compare fan-out-on-write (push each new post into every follower's feed) with fan-out-on-read (assemble the feed when it's requested). What does each cost per post and per read?
   - Now an account with 50M followers posts. Walk through what happens under each model.
-  - What exactly do you store in a precomputed feed — full posts or just IDs? How long is a feed, and what about users who haven't opened the app in months?
+  - What exactly do you store in a precomputed feed, full posts or just IDs? How long is a feed, and what about users who haven't opened the app in months?
 key_points:
   - Precomputes timelines with fan-out-on-write for regular accounts
   - Handles celebrity accounts with fan-out-on-read, merged at read time (hybrid model)

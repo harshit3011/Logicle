@@ -18,7 +18,7 @@ const SOFT_LIMIT = 30; // seconds per question; a nudge, not a hard cutoff
 interface QuizState {
   phase: "intro" | "playing" | "done";
   current: number; // 0-based
-  qStartedAt?: number; // epoch ms for the current question — persisted, survives refresh
+  qStartedAt?: number; // epoch ms for the current question, persisted so it survives refresh
   durations: number[]; // seconds spent per answered question; total time is their sum
   answers: (string | null)[];
   checks: (AnswerCheck | null)[];
@@ -93,7 +93,7 @@ export function QuizGame(props: GameProps & { streak?: number }) {
         setBusy(false);
         return;
       }
-      note = "This device already submitted today's daily — showing your local result.";
+      note = "This device already submitted today's daily, so this is your local result.";
     }
     saveRecord(record);
     set((p) => ({ ...p, phase: "done", record, note }));
@@ -169,7 +169,7 @@ export function QuizGame(props: GameProps & { streak?: number }) {
                   <Markdown>{qq.prompt}</Markdown>
                   <p>
                     <span className="text-muted">Your answer: </span>
-                    <span className={c?.correct ? "text-success" : "text-danger"}>{s.answers[i] ?? "—"}</span>
+                    <span className={c?.correct ? "text-success" : "text-danger"}>{s.answers[i] ?? "-"}</span>
                   </p>
                   {!c?.correct && c && (
                     <p>
@@ -214,7 +214,7 @@ export function QuizGame(props: GameProps & { streak?: number }) {
           />
         </div>
         <p className={`mt-1 text-right font-mono text-xs tabular ${remaining > 0 ? "text-muted" : "text-danger"}`}>
-          {check ? "answered" : remaining > 0 ? `${Math.ceil(remaining)}s` : "time's up — answer when ready"}
+          {check ? "answered" : remaining > 0 ? `${Math.ceil(remaining)}s` : "time's up, answer when ready"}
         </p>
       </div>
 
@@ -292,7 +292,7 @@ export function QuizGame(props: GameProps & { streak?: number }) {
           aria-live="polite"
         >
           <p className={`font-semibold ${check.correct ? "text-success" : "text-danger"}`}>
-            {check.correct ? "Correct" : `Not quite — answer: ${check.answer}`}
+            {check.correct ? "Correct" : `Not quite. Answer: ${check.answer}`}
           </p>
           <p className="mt-1">{check.explanation}</p>
         </div>

@@ -13,7 +13,7 @@ import (
 	"github.com/harshit3011/logicle/migrations"
 )
 
-// openTestStore connects to TEST_DATABASE_URL (a throwaway database — tables are dropped!)
+// openTestStore connects to TEST_DATABASE_URL (a throwaway database: tables are dropped!)
 // and skips the test when it's unset, so `go test ./...` works without Docker.
 func openTestStore(t *testing.T) *Store {
 	t.Helper()

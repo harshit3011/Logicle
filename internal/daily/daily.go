@@ -1,7 +1,7 @@
 // Package daily decides which challenge is "today's" for a track.
 //
 // Resolution order for (date, track):
-//  1. An existing daily_schedule row — a manual override from config/schedule.yaml, or an
+//  1. An existing daily_schedule row: a manual override from config/schedule.yaml, or an
 //     auto pick persisted the first time the date was resolved.
 //  2. Otherwise pick from the active challenges of that weekday's rotation topics, preferring
 //     challenges never scheduled on any other date, then the least recently used. The pick is

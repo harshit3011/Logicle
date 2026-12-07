@@ -16,7 +16,7 @@ type Real struct{}
 
 func (Real) Now() time.Time { return time.Now() }
 
-// Offset is a wall clock shifted by a fixed duration — used in dev (LOGICLE_NOW) to pretend
+// Offset is a wall clock shifted by a fixed duration, used in dev (LOGICLE_NOW) to pretend
 // it's another day while time still moves forward.
 type Offset struct{ D time.Duration }
 

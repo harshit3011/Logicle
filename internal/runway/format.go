@@ -27,7 +27,7 @@ func (r Report) Headline(warn int) string {
 		fmt.Fprintf(&b, "; %d day(s) with NO challenge to schedule (first %s)", len(r.Blank), r.Blank[0].Format("2006-01-02"))
 	}
 	if r.Low(warn) {
-		fmt.Fprintf(&b, " — below the %d-day warning threshold", warn)
+		fmt.Fprintf(&b, "; below the %d-day warning threshold", warn)
 	}
 	return b.String()
 }

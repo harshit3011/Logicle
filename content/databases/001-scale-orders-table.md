@@ -9,7 +9,7 @@ tags: [sharding, partitioning, replication, migration]
 estimated_minutes: 25
 hints:
   - Before reaching for sharding, what can partitioning, archiving and moving reads elsewhere buy you? Which data is hot and which is cold?
-  - "Picking a shard key: which key keeps the most frequent query on a single shard — and what does that choice do to the merchant dashboard?"
+  - "Picking a shard key: which key keeps the most frequent query on a single shard, and what does that choice do to the merchant dashboard?"
   - How do you move from one node to N shards without downtime, and how will you add shards again in two years?
 key_points:
   - Partitions by time and archives cold orders before (or alongside) sharding

@@ -12,9 +12,9 @@ hints:
   - During a rolling deploy, old and new versions run against the same database at the same time. What does that imply for every schema change?
   - Some DDL takes heavy locks or rewrites the whole table. How do you add, backfill and index a 50M-row table safely?
 key_points:
-  - Readiness probes plus graceful shutdown — fail readiness on SIGTERM, wait out LB propagation, drain in-flight requests
+  - Readiness probes plus graceful shutdown. Fail readiness on SIGTERM, wait out LB propagation, drain in-flight requests
   - Rolling updates with maxUnavailable 0 and a surge so serving capacity never drops
-  - Expand/contract migrations — add new column, dual-write, backfill, switch reads, drop old column in a later release
+  - Expand/contract migrations. Add new column, dual-write, backfill, switch reads, drop old column in a later release
   - Keeps each release compatible with the previous schema, so rollback is just redeploying the old image
   - Backfills in small batches and uses non-blocking DDL (CREATE INDEX CONCURRENTLY, lock_timeout)
   - Runs migrations as a separate step and gates rollout on health metrics with automatic rollback

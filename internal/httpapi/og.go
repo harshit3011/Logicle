@@ -11,7 +11,7 @@ import (
 	"github.com/harshit3011/logicle/internal/og"
 )
 
-// GET /og/daily.png — social preview for today's daily (or a teaser before launch).
+// GET /og/daily.png: social preview for today's daily (or a teaser before launch).
 // Only shows what the daily page shows before playing (title, topic, format, level).
 func (a *api) getDailyImage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
