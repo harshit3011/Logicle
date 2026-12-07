@@ -176,6 +176,7 @@ func NewRouter(d Deps, limits *RateLimits) http.Handler {
 			r.Get("/daily", a.getDaily)
 			r.Get("/daily/stats", a.getDailyStats)
 			r.Get("/practice", a.getPractice)
+			r.Get("/practice/availability", a.getPracticeAvailability)
 			r.Get("/challenges/{id}", a.getChallenge)
 			r.Group(func(r chi.Router) {
 				r.Use(limitByIP(a.limits.Interactions, ipHeader))

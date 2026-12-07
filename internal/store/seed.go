@@ -90,8 +90,8 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 			var inserted bool
 			err := tx.QueryRow(ctx, `
 				INSERT INTO challenges (id, slug, title, topic, format, level, tags, estimated_minutes,
-					prompt_md, reference_md, hints, key_points, questions, source_path, content_hash, active)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13::jsonb, $14, $15, true)
+					prompt_md, reference_md, hints, key_points, questions, source_path, content_hash, practice_only, active)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13::jsonb, $14, $15, $16, true)
 				ON CONFLICT (id) DO UPDATE SET
 					slug = EXCLUDED.slug, title = EXCLUDED.title, topic = EXCLUDED.topic,
 					format = EXCLUDED.format, level = EXCLUDED.level, tags = EXCLUDED.tags,
@@ -99,14 +99,15 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 					reference_md = EXCLUDED.reference_md, hints = EXCLUDED.hints,
 					key_points = EXCLUDED.key_points, questions = EXCLUDED.questions,
 					source_path = EXCLUDED.source_path, content_hash = EXCLUDED.content_hash,
-					active = true, updated_at = now()
+					practice_only = EXCLUDED.practice_only, active = true, updated_at = now()
 				WHERE challenges.content_hash IS DISTINCT FROM EXCLUDED.content_hash
 				   OR challenges.source_path IS DISTINCT FROM EXCLUDED.source_path
+				   OR challenges.practice_only IS DISTINCT FROM EXCLUDED.practice_only
 				   OR NOT challenges.active
 				RETURNING (xmax = 0)`,
 				c.ID, c.Slug, c.Title, c.Topic, c.Format, c.Level, c.Tags, c.EstimatedMinutes,
 				c.PromptMD, c.ReferenceMD, string(hints), string(keyPoints), string(questions),
-				c.SourcePath, c.ContentHash,
+				c.SourcePath, c.ContentHash, c.PracticeOnly,
 			).Scan(&inserted)
 			switch {
 			case err == pgx.ErrNoRows:
@@ -136,6 +137,15 @@ func (s *Store) Sync(ctx context.Context, b *content.Bundle, today time.Time) (S
 				return fmt.Errorf("insert rotation %s/%d/%s: %w", e.Track, e.Weekday, e.Topic, err)
 			}
 			r.RotationRows++
+		}
+
+		// A challenge newly marked practice_only loses any automatic pick after today (today's
+		// stays: it may already be in play). The scheduler picks again on the day.
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM daily_schedule ds USING challenges c
+			WHERE c.id = ds.challenge_id AND c.practice_only AND ds.source = 'auto' AND ds.date > $1::date`,
+			today.Format(time.DateOnly)); err != nil {
+			return fmt.Errorf("unschedule practice-only challenges: %w", err)
 		}
 
 		dates, tracks := make([]string, 0, len(b.Schedule)), make([]string, 0, len(b.Schedule))

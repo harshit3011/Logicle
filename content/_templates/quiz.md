@@ -8,6 +8,7 @@ format: quiz
 level: junior
 tags: [tcp]
 estimated_minutes: 3
+# practice_only: true         # optional: never a daily, always in practice (early-days content)
 questions:                    # exactly 5
   - prompt: Multiple choice — answer must match one option exactly.
     kind: mcq

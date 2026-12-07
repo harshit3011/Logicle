@@ -9,7 +9,8 @@ import (
 	"github.com/harshit3011/logicle/internal/runway"
 )
 
-// RunwaySnapshot reads what the daily scheduler sees for track, inside a READ ONLY
+// RunwaySnapshot reads what the daily scheduler sees for track (practice-only challenges count
+// as inactive: they are never scheduled), inside a READ ONLY
 // transaction: `logicle runway` never writes, even when given a read-write DATABASE_URL.
 func (s *Store) RunwaySnapshot(ctx context.Context, track string) (runway.Snapshot, error) {
 	snap := runway.Snapshot{
@@ -32,7 +33,7 @@ func (s *Store) RunwaySnapshot(ctx context.Context, track string) (runway.Snapsh
 			return err
 		}
 
-		rows, err = tx.Query(ctx, `SELECT id, topic, active FROM challenges`)
+		rows, err = tx.Query(ctx, `SELECT id, topic, active AND NOT practice_only FROM challenges`)
 		if err != nil {
 			return err
 		}

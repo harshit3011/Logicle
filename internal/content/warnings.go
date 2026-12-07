@@ -19,9 +19,11 @@ const (
 func warnings(b *Bundle) []string {
 	var out []string
 
-	perTopic := map[string]int{}
+	perTopic := map[string]int{} // challenges that can be dailies (practice-only ones can't)
 	for _, c := range b.Challenges {
-		perTopic[c.Topic]++
+		if !c.PracticeOnly {
+			perTopic[c.Topic]++
+		}
 	}
 	scheduled := map[string]bool{}
 	for _, r := range b.Rotation {

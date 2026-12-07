@@ -27,7 +27,7 @@ func LoadBundle(configFS, contentFS fs.FS) (*Bundle, error) {
 
 	ids := map[string]bool{}
 	for _, c := range b.Challenges {
-		ids[c.ID] = true
+		ids[c.ID] = c.PracticeOnly
 	}
 	b.Schedule = loadSchedule(configFS, ids, &errs)
 
@@ -107,9 +107,13 @@ func loadChallenges(fsys fs.FS, topics map[string]bool, errs *Errors) []Challeng
 // Summary is a one-line description printed by `logicle validate` and `logicle seed`.
 func (b *Bundle) Summary() string {
 	byFormat := map[string]int{}
+	practiceOnly := 0
 	for _, c := range b.Challenges {
 		byFormat[c.Format]++
+		if c.PracticeOnly {
+			practiceOnly++
+		}
 	}
-	return fmt.Sprintf("%d topics, %d rotation rows, %d schedule overrides, %d challenges (%d design, %d quiz)",
-		len(b.Topics), len(b.Rotation), len(b.Schedule), len(b.Challenges), byFormat[FormatDesign], byFormat[FormatQuiz])
+	return fmt.Sprintf("%d topics, %d rotation rows, %d schedule overrides, %d challenges (%d design, %d quiz; %d practice-only)",
+		len(b.Topics), len(b.Rotation), len(b.Schedule), len(b.Challenges), byFormat[FormatDesign], byFormat[FormatQuiz], practiceOnly)
 }

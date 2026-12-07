@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -300,5 +301,33 @@ func TestRepoContentHasNoWarnings(t *testing.T) {
 	}
 	for _, w := range b.Warnings {
 		t.Error(w)
+	}
+}
+
+func TestPracticeOnlyChallenges(t *testing.T) {
+	po := strings.Replace(validDesign, "estimated_minutes:", "practice_only: true\nestimated_minutes:", 1)
+	none := cfgFS("overrides: []\n")
+	b, err := LoadBundle(none, contentFS(map[string]string{"lld/a.md": po}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.Challenges[0].PracticeOnly {
+		t.Fatal("practice_only: true not parsed")
+	}
+	// It doesn't count toward lld's weekday pools: those weekdays have no daily challenges.
+	if !slices.ContainsFunc(b.Warnings, func(w string) bool {
+		return strings.Contains(w, "tracks.mix.tue draws from [lld], which has no challenges")
+	}) {
+		t.Errorf("practice-only challenges must not count toward weekday pools: %v", b.Warnings)
+	}
+	// Still validated like any other challenge.
+	bad := strings.Replace(po, "title: Design a thing", "title: ''", 1)
+	if _, err := LoadBundle(none, contentFS(map[string]string{"lld/a.md": bad})); err == nil || !strings.Contains(err.Error(), "title: required") {
+		t.Fatalf("practice-only challenges must be validated: %v", err)
+	}
+	// And can't be pinned.
+	_, err = LoadBundle(cfgFS("overrides: [{date: 2026-12-25, challenge: lld-001}]\n"), contentFS(map[string]string{"lld/a.md": po}))
+	if err == nil || !strings.Contains(err.Error(), `"lld-001" is practice_only`) {
+		t.Fatalf("pinning a practice-only challenge must fail: %v", err)
 	}
 }

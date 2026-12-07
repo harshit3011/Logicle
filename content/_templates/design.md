@@ -8,6 +8,7 @@ format: design
 level: mid                    # junior | mid | senior
 tags: [caching, storage]
 estimated_minutes: 20
+# practice_only: true         # optional: never a daily, always in practice (early-days content)
 hints:                        # exactly 3, revealed one at a time, gentle → specific
   - First nudge — where to start.
   - Second nudge — the key trade-off.

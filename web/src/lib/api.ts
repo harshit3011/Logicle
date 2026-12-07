@@ -1,3 +1,5 @@
+import type { PracticeCombo } from "./practice";
+
 // Typed client for the Logicle API. Shapes mirror internal/game and internal/httpapi.
 
 export type Format = "design" | "quiz";
@@ -185,6 +187,8 @@ export const api = {
       "GET",
       `/api/practice${query({ topic: f.topic, format: f.format, level: f.level, exclude: f.exclude?.join(",") })}`,
     ),
+  practiceAvailability: () =>
+    request<{ date: string; combos: PracticeCombo[] }>("GET", "/api/practice/availability"),
   topics: () => request<{ topics: Topic[] }>("GET", "/api/topics"),
   challenge: (id: string) => request<{ challenge: Challenge }>("GET", `/api/challenges/${enc(id)}`),
   hint: (id: string, n: number) =>

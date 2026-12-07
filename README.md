@@ -96,12 +96,16 @@ back to any topic.
 `/api/challenges/:id`, only if it isn't scheduled for today or later and either:
 
 - it has already been a daily (on an earlier date), or
-- its topic is on no weekday (listed under `practice_only` in `config/rotation.yaml`).
+- it can never be a daily: its topic is on no weekday (listed under `practice_only` in
+  `config/rotation.yaml`), or the challenge itself has `practice_only: true` in its frontmatter
+  (see [content/README.md](content/README.md#practice_only-true)).
 
 A rotation challenge that has never run could still be a future first-time daily, so it stays
 hidden (404, as if it didn't exist) until the day after it runs. Today's daily is reachable only
 as the daily. At launch, practice offers the 10 practice-only challenges (backend APIs and
-frontend: 4 design, 6 quiz), and each day adds yesterday's daily.
+frontend: 4 design, 6 quiz), and each day adds yesterday's daily. The practice page shows how
+many challenges each filter would give, and when a combination is empty it says so (not as an
+error) and offers one-click "Any level / Any format / All topics" fallbacks that have results.
 
 ## Quick start
 
@@ -235,6 +239,7 @@ Validation errors are 422 with per-field messages.
 | `GET /api/today` | Public Question of the Day widget feed (below). The only route with CORS. |
 | `GET /api/daily/stats[?date=&score=&time=]` | Plays, average score, median time, score and hint distributions, and your percentile. Cached 30 s. |
 | `GET /api/practice[?topic=&format=&level=&exclude=a,b]` | A random past daily or practice-only challenge (see "What practice can show"). 404 when nothing matches yet. |
+| `GET /api/practice/availability` | `{date, combos: [{topic, format, level, count}]}`: what practice offers today, for filter counts. No ids. Cached 5 min, never past the reset. |
 | `GET /api/challenges/:id` | Spoiler-free view |
 | `GET /api/challenges/:id/hint/:n` | Design hint *n* (1–3) |
 | `POST /api/challenges/:id/reveal` | Design reference answer and key points |

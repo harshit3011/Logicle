@@ -42,7 +42,8 @@ func parseChallenge(path, dir string, src []byte, topics map[string]bool) (Chall
 	c := Challenge{
 		ID: fm.ID, Slug: fm.Slug, Title: strings.TrimSpace(fm.Title), Topic: fm.Topic,
 		Format: fm.Format, Level: fm.Level, Tags: fm.Tags, EstimatedMinutes: fm.EstimatedMinutes,
-		SourcePath: path, ContentHash: hashOf(s),
+		PracticeOnly: fm.PracticeOnly,
+		SourcePath:   path, ContentHash: hashOf(s),
 	}
 	if c.Tags == nil {
 		c.Tags = []string{}

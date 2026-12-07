@@ -72,8 +72,8 @@ func (s *Store) GetChallenge(ctx context.Context, id string) (StoredChallenge, e
 // challenge alias c and a date parameter. A challenge may be practised only if:
 //
 //   - it is not scheduled as a daily today or later (today's daily, or a future pin or repeat), and
-//   - it has already been a daily (on a date before today), or its topic is on no weekday at all
-//     (a practice-only topic), so it can never be a future first-time daily.
+//   - it has already been a daily (on a date before today), or it can never be a daily at all:
+//     marked practice_only, or its topic is on no weekday.
 //
 // Any rotation challenge that has never been a daily is a potential future first-time daily, so
 // it stays hidden until the day after it runs.
@@ -81,6 +81,7 @@ const practiceEligible = `
 	NOT EXISTS (SELECT 1 FROM daily_schedule ds WHERE ds.challenge_id = c.id AND ds.date >= %[1]s::date)
 	AND (
 		EXISTS (SELECT 1 FROM daily_schedule ds WHERE ds.challenge_id = c.id AND ds.date < %[1]s::date)
+		OR c.practice_only
 		OR NOT EXISTS (SELECT 1 FROM weekday_rotation wr WHERE wr.topic = c.topic)
 	)`
 
@@ -96,12 +97,27 @@ func (s *Store) IsPlayable(ctx context.Context, id string, today time.Time) (boo
 	return ok, err
 }
 
-// PracticePoolSize counts the active challenges practice can offer today (no filters).
-func (s *Store) PracticePoolSize(ctx context.Context, today time.Time) (int, error) {
-	var n int
-	err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM challenges c WHERE c.active AND `+fmt.Sprintf(practiceEligible, "$1"),
-		today.Format(dateFmt)).Scan(&n)
-	return n, err
+// PracticeCombo is how many practice challenges share one topic, format and level today.
+type PracticeCombo struct {
+	Topic, Format, Level string
+	Count                int
+}
+
+// PracticeAvailability lists, per (topic, format, level), how many active challenges practice
+// can offer today. The handler turns it into per-filter counts.
+func (s *Store) PracticeAvailability(ctx context.Context, today time.Time) ([]PracticeCombo, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT c.topic, c.format, c.level, count(*)::int FROM challenges c
+		WHERE c.active AND `+fmt.Sprintf(practiceEligible, "$1")+`
+		GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, today.Format(dateFmt))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PracticeCombo, error) {
+		var c PracticeCombo
+		err := r.Scan(&c.Topic, &c.Format, &c.Level, &c.Count)
+		return c, err
+	})
 }
 
 // PracticeFilter narrows a random practice pick. Empty fields match anything.
@@ -157,7 +173,8 @@ func (s *Store) RotationTopics(ctx context.Context, track string, weekday time.W
 
 func (s *Store) ActiveChallengeIDs(ctx context.Context, topics []string) ([]string, error) {
 	rows, err := s.Pool.Query(ctx, `
-		SELECT id FROM challenges WHERE active AND (cardinality($1::text[]) = 0 OR topic = ANY($1)) ORDER BY id`,
+		SELECT id FROM challenges
+		WHERE active AND NOT practice_only AND (cardinality($1::text[]) = 0 OR topic = ANY($1)) ORDER BY id`,
 		append([]string{}, topics...))
 	if err != nil {
 		return nil, err

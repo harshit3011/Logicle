@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -235,6 +236,47 @@ func (a *api) postAnswer(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// practiceDay returns today's date after making sure today's daily is resolved, so the practice
+// rule can see (and exclude) it.
+func (a *api) practiceDay(ctx context.Context) (time.Time, error) {
+	today := daily.DateOf(a.now())
+	if daily.Number(a.Config.Launch, today) >= 1 {
+		if _, err := a.dailyID(ctx, today, a.Config.DefaultTrack); err != nil && !errors.Is(err, daily.ErrNoChallenges) {
+			return today, err
+		}
+	}
+	return today, nil
+}
+
+// GET /api/practice/availability: how many challenges practice offers today per
+// (topic, format, level), so the client can show counts on every filter and offer fallbacks
+// without a request per combination. Contains no challenge ids.
+func (a *api) getPracticeAvailability(w http.ResponseWriter, r *http.Request) {
+	today, err := a.practiceDay(r.Context())
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	combos, err := a.Store.PracticeAvailability(r.Context(), today)
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	type combo struct {
+		Topic  string `json:"topic"`
+		Format string `json:"format"`
+		Level  string `json:"level"`
+		Count  int    `json:"count"`
+	}
+	out := make([]combo, 0, len(combos))
+	for _, c := range combos {
+		out = append(out, combo(c))
+	}
+	// Changes only at the daily reset and on deploys: a short shared cache, capped at the reset.
+	dayCache(w, a.now(), 5*time.Minute, 5*time.Minute, time.Minute)
+	writeJSON(w, http.StatusOK, map[string]any{"date": today.Format(time.DateOnly), "combos": out})
+}
+
 // GET /api/practice?topic=&format=&level=&exclude=id1,id2
 func (a *api) getPractice(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -271,13 +313,10 @@ func (a *api) getPractice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	today := daily.DateOf(a.now())
-	// Make sure today's daily is resolved so the exclusion below can see it.
-	if daily.Number(a.Config.Launch, today) >= 1 {
-		if _, err := a.dailyID(ctx, today, a.Config.DefaultTrack); err != nil && !errors.Is(err, daily.ErrNoChallenges) {
-			a.internalError(w, r, err)
-			return
-		}
+	today, err := a.practiceDay(ctx)
+	if err != nil {
+		a.internalError(w, r, err)
+		return
 	}
 	id, err := a.Store.RandomPractice(ctx, f, today)
 	if errors.Is(err, store.ErrNotFound) {

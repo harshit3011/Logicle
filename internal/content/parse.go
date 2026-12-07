@@ -22,6 +22,7 @@ type frontmatter struct {
 	Level            string     `yaml:"level"`
 	Tags             []string   `yaml:"tags"`
 	EstimatedMinutes int        `yaml:"estimated_minutes"`
+	PracticeOnly     bool       `yaml:"practice_only"`
 	Hints            []string   `yaml:"hints"`
 	KeyPoints        []string   `yaml:"key_points"`
 	Questions        []Question `yaml:"questions"`

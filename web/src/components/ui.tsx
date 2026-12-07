@@ -93,7 +93,8 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: ReactNode }[];
+  /** dimmed: still selectable, but shown as leading nowhere (e.g. zero results). */
+  options: { value: T; label: ReactNode; dimmed?: boolean }[];
   onChange: (v: T) => void;
 }) {
   return (
@@ -107,7 +108,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(o.value)}
-            className={`h-8 rounded-[5px] px-3 text-sm ${on ? "bg-surface-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted hover:text-fg"}`}
+            className={`h-8 rounded-[5px] px-3 text-sm ${on ? "bg-surface-2 font-medium text-fg shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted hover:text-fg"} ${o.dimmed && !on ? "opacity-50" : ""}`}
           >
             {o.label}
           </button>

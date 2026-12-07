@@ -61,13 +61,16 @@ type Challenge struct {
 	Level            string
 	Tags             []string
 	EstimatedMinutes int
-	PromptMD         string // body before "## Reference answer"
-	ReferenceMD      string // design only
-	Hints            []string
-	KeyPoints        []string
-	Questions        []Question
-	SourcePath       string
-	ContentHash      string
+	// PracticeOnly challenges (frontmatter `practice_only: true`) are never scheduled as a daily
+	// and are always available in practice.
+	PracticeOnly bool
+	PromptMD     string // body before "## Reference answer"
+	ReferenceMD  string // design only
+	Hints        []string
+	KeyPoints    []string
+	Questions    []Question
+	SourcePath   string
+	ContentHash  string
 }
 
 // Bundle is everything seed needs.

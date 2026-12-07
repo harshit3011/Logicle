@@ -141,6 +141,7 @@ func loadRotation(fsys fs.FS, topics map[string]bool, errs *Errors) ([]RotationE
 	return out, doc.PracticeOnly
 }
 
+// challengeIDs maps every challenge id to whether it is practice-only (which can't be pinned).
 func loadSchedule(fsys fs.FS, challengeIDs map[string]bool, errs *Errors) []ScheduleEntry {
 	const file = "config/schedule.yaml"
 	var doc struct {
@@ -163,8 +164,10 @@ func loadSchedule(fsys fs.FS, challengeIDs map[string]bool, errs *Errors) []Sche
 		if _, err := time.Parse(time.DateOnly, o.Date); err != nil {
 			errs.add(file, f("date"), "want YYYY-MM-DD (got %q)", o.Date)
 		}
-		if !challengeIDs[o.Challenge] {
+		if practiceOnly, ok := challengeIDs[o.Challenge]; !ok {
 			errs.add(file, f("challenge"), "unknown challenge id %q", o.Challenge)
+		} else if practiceOnly {
+			errs.add(file, f("challenge"), "%q is practice_only, so it can't be a daily; remove the pin or the flag", o.Challenge)
 		}
 		key := o.Date + "/" + o.Track
 		if j, dup := seen[key]; dup {
